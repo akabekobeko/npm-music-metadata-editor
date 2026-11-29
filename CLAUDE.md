@@ -8,7 +8,9 @@
 
 ATL.NET のソースを参照する作業 (仕様確認、フィクスチャの所在確認など) が発生した場合は、**ローカルに clone 済みであれば そのパスをユーザーに確認**してください。clone されていない場合はリポジトリ URL から `git clone` するか、関連ファイルだけ取得する方針をユーザーと合意してから進めます。
 
-実装計画はパッケージ単位で `docs/pkg/<package>/plan/` 配下に分割しています。索引は `docs/plan.md` を参照してください。各パッケージのディレクトリーには設計概要 (`architecture.md`) と `/security-review` の結果 (`security-review/`) も置きます。
+v1.3 以降の機能追加は、core / CLI / GUI 共通の仕様書として `docs/specs/v<major>.<minor>/` にバージョン単位でまとめます。索引は `docs/specs/README.md` を参照してください。
+
+v1.2 までの実装計画はパッケージ単位で `docs/pkg/<package>/plan/` 配下に分割しています。索引は `docs/plan.md` を参照してください。各パッケージのディレクトリーには設計概要 (`architecture.md`) と `/security-review` の結果 (`security-review/`) も置きます。
 
 ## リポジトリ構成
 
@@ -85,6 +87,7 @@ Claude Code 自身が `/security-review` を起動できないモード (Skill �
 - ドキュメント目次: `docs/README.md`
 - 開発ルール (トピック別): `docs/rules/README.md`
 - 実装計画 (パッケージ別索引): `docs/plan.md` (個別フェーズは `docs/pkg/<package>/plan/`)
+- 仕様書 (v1.3 以降の機能追加、バージョン別): `docs/specs/README.md` (個別バージョンは `docs/specs/v<major>.<minor>/`)
 - 各パッケージの設計概要: `docs/pkg/<package>/architecture.md`
 - `/security-review` 結果: `docs/pkg/<package>/security-review/v<version>.md`
 - ATL.NET ソース (参考実装): <https://github.com/Zeugma440/atldotnet> — ローカル clone がある場合はそのパスをユーザーに確認してから参照する

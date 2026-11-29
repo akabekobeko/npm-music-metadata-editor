@@ -14,6 +14,7 @@
 | パス | 内容 |
 | --- | --- |
 | [`pkg/`](pkg/) | パッケージ単位のドキュメント。`pkg/core/`・`pkg/cli/` 配下に実装計画 (`plan/`)、設計概要 (`architecture.md`)、`/security-review` の結果 (`security-review/`) を配置 |
+| [`specs/`](specs/README.md) | 仕様書。v1.3 以降の機能追加をバージョン単位で記載 (core / CLI / GUI 共通) |
 | [`rules/`](rules/README.md) | 開発ルール (トピック別)。コード スタイル、テスト、Git 運用などを 1 トピック 1 ファイルで管理 |
 
 ## パッケージを横断する トップ レベル ドキュメント

@@ -14,6 +14,7 @@ Index of the documents stored under `docs/`. When adding a new topic, create a s
 | Path | Contents |
 | --- | --- |
 | [`pkg/`](pkg/) | Per-package documentation. Each subdirectory (`pkg/core/`, `pkg/cli/`) hosts the implementation plan (`plan/`), the architecture overview (`architecture.md`), and recorded `/security-review` results (`security-review/`). |
+| [`specs/`](specs/README.md) | Specifications. Feature additions from v1.3 onward, one directory per version (shared by core / CLI / GUI). Written in Japanese. |
 | [`rules/`](rules/README.md) | Development rules per topic — coding style, testing, Git workflow, and so on. One topic per file. |
 
 ## Top-level docs about packages
