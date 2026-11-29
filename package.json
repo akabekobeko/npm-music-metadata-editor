@@ -2,7 +2,7 @@
   "name": "music-metadata-editor",
   "private": true,
   "type": "module",
-  "packageManager": "pnpm@12.4.2",
+  "packageManager": "pnpm@12.24.0",
   "engines": {
     "node": ">=24"
   },
@@ -17,6 +17,6 @@
     "check": "biome check --write ."
   },
   "devDependencies": {
-    "@biomejs/biome": "^2.5.14"
+    "@biomejs/biome": "^2.6.9"
   }
 }

@@ -63,6 +63,7 @@ export function getElectronTargetEnv(): ElectronTargetEnv {
   const chromeEs = chromeToEsTarget(chromeMajor);
   const nodeEs = nodeToEsTarget(nodeMajor);
   // Use the lower of the two to ensure compatibility
+  // biome-ignore lint/complexity/useMathMinMax: ES targets are strings such as "ES2024"; Math.min() yields NaN
   const esTarget = chromeEs < nodeEs ? chromeEs : nodeEs;
   return { esTarget, chromeMajor, nodeMajor, nodeVersion };
 }
