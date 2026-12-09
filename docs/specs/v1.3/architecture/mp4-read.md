@@ -21,6 +21,7 @@ parseMp4 ──┬─ readNeroChapters       moov.udta.chpl
 - version が 0 以外なら、flags のあとの 4 バイトを読み飛ばす
 - chapter ごとに開始時刻、title の長さ、title を読む。title は UTF-8 として復号する
 - title の長さが atom の残りを超えたら、そこで打ち切る。件数より前に atom が終わる場合も同じで、読めた分までを返して `Warning` を付ける
+- 件数が 1 以上なのに 1 件も読めなかった場合は、読めなかった形式として扱う (QuickTime との食い違いを判定しない)。件数 0 の `chpl` は読めたものとして扱う
 - 開始時刻が前の chapter 以下の入力も捨てない。全件を読み、並べ替えは `selectMp4Chapters` の補完に任せる
 - 開始時刻は `Math.round(value / 10000)` でミリ秒にする。64 bit の値は `bigint` で読み、ミリ秒にしてから `number` にする
 

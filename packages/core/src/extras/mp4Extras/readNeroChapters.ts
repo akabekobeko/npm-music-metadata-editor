@@ -27,7 +27,9 @@ const UNITS_PER_MS = 10_000n;
  *
  * @param source - Whole-file bytes (where atom offsets point).
  * @param tree - Parsed top-level atoms from `parseAtomTree`.
- * @returns The chapters read plus a warning when the atom ends early. Never throws.
+ * @returns The chapters read plus a warning when the atom ends early. `found`
+ *   is false when the atom is missing or not even its first chapter could be
+ *   read. Never throws.
  */
 export const readNeroChapters = (
   source: Uint8Array,
@@ -77,7 +79,9 @@ export const readNeroChapters = (
     pos += titleLength;
   }
 
-  return { found: true, chapters, warnings };
+  // A chpl that declares chapters but yields none was not read: reporting it
+  // as found would have it compared against QuickTime as an empty list.
+  return { found: count === 0 || chapters.length > 0, chapters, warnings };
 };
 
 /**

@@ -135,6 +135,19 @@ it("stops with a warning when the atom ends inside a start time", () => {
   expect(result.warnings[0]?.message).toContain("read 1 of 2");
 });
 
+it("reports a chpl whose first chapter is cut off as not found", () => {
+  const result = read(head(0, 2), Buffer.alloc(5));
+  expect(result.found).toBe(false);
+  expect(result.chapters).toEqual([]);
+  expect(result.warnings).toEqual([
+    {
+      severity: "warn",
+      code: "mp4-chapter-malformed",
+      message: "Nero chapters (chpl): read 0 of 2, chapter 1 runs past the atom",
+    },
+  ]);
+});
+
 it("stops with a warning when the count exceeds the chapters present", () => {
   const result = read(head(0, 255), entry(0n, "Only"));
   expect(result.chapters).toHaveLength(1);
