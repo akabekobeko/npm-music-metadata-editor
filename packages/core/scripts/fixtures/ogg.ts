@@ -225,6 +225,18 @@ type FixtureSpec = {
   description: string;
 };
 
+/** `CHAPTERxxx` entries as the Xiph spec writes them (001-based, NAME / URL). */
+const SPEC_CHAPTER_COMMENTS: VorbisComment["comments"] = [
+  { key: "CHAPTER001", value: "00:00:00.000" },
+  { key: "CHAPTER001NAME", value: "Intro" },
+  { key: "CHAPTER001URL", value: "https://example.com/intro" },
+  { key: "CHAPTER002", value: "00:00:15.000" },
+  { key: "CHAPTER002NAME", value: "Creating a new production" },
+  { key: "CHAPTER003", value: "00:01:51.500" },
+  { key: "CHAPTER003NAME", value: "Outro" },
+  { key: "LYRICS", value: "the quick brown fox jumps over the lazy dog" },
+];
+
 const FIXTURES: readonly FixtureSpec[] = [
   {
     filename: "vorbis-basic.ogg",
@@ -255,6 +267,67 @@ const FIXTURES: readonly FixtureSpec[] = [
           { key: "ARTIST", value: "Tester" },
           // Pad the block so a tiny rewrite forces a re-paging exercise.
           { key: "DESCRIPTION", value: "x".repeat(600) },
+        ],
+      },
+      audio: new Uint8Array([0x00]),
+    }),
+  },
+  {
+    filename: "vorbis-chapters.ogg",
+    description: "Vorbis with CHAPTERxxx entries (001-based, NAME / URL)",
+    bytes: buildVorbisFixture({
+      tag: {
+        vendor: "music-metadata-editor test",
+        comments: [
+          { key: "TITLE", value: "OGG Vorbis chapters" },
+          { key: "ARTIST", value: "Tester" },
+          ...SPEC_CHAPTER_COMMENTS,
+        ],
+      },
+      audio: new Uint8Array([0x00]),
+    }),
+  },
+  {
+    filename: "vorbis-chapters-loose.ogg",
+    description:
+      "Vorbis with CHAPTERxxx entries as other writers leave them (000-based, lowercase, unpadded, no hour part)",
+    bytes: buildVorbisFixture({
+      tag: {
+        vendor: "music-metadata-editor test",
+        comments: [
+          { key: "TITLE", value: "OGG Vorbis loose chapters" },
+          // Not a chapter key: must survive every write untouched.
+          { key: "CHAPTERS", value: "4" },
+          // Later in time than chapter 1, although its number is lower.
+          { key: "chapter000", value: "00:10:00.000" },
+          { key: "chapter000name", value: "Last by time" },
+          // Unpadded number, no hour part, one fraction digit.
+          { key: "chapter1", value: "05:00.5" },
+          { key: "chapter1name", value: "Second" },
+          { key: "chapter1url", value: "https://example.com/second" },
+          // Two-digit number, comma as the decimal separator.
+          { key: "CHAPTER02", value: "0:00:00,25" },
+          { key: "CHAPTER02NAME", value: "First" },
+          // A name without a start time: dropped silently.
+          { key: "CHAPTER003NAME", value: "No start time" },
+          // An unparseable start time: dropped with a warning.
+          { key: "CHAPTER004", value: "not a time" },
+          { key: "CHAPTER004NAME", value: "Broken" },
+        ],
+      },
+      audio: new Uint8Array([0x00]),
+    }),
+  },
+  {
+    filename: "opus-chapters.opus",
+    description: "Opus with CHAPTERxxx entries (001-based, NAME / URL)",
+    bytes: buildOpusFixture({
+      tag: {
+        vendor: "music-metadata-editor test",
+        comments: [
+          { key: "TITLE", value: "Opus chapters" },
+          { key: "ARTIST", value: "Tester" },
+          ...SPEC_CHAPTER_COMMENTS,
         ],
       },
       audio: new Uint8Array([0x00]),

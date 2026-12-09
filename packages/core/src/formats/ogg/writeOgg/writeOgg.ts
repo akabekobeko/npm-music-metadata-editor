@@ -1,8 +1,10 @@
 import { Buffer } from "node:buffer";
+import { chaptersToVorbisComment } from "../../../extras/chapter/converters/chaptersToVorbisComment.js";
 import {
   buildVorbisCommentExtras,
   MANAGED_EXTRA_KEYS,
 } from "../../../extras/vorbisCommentExtras/buildVorbisCommentExtras.js";
+import { isChapterKey } from "../../../extras/vorbisCommentExtras/isChapterKey.js";
 import { tagDataToVorbisComment } from "../../../tags/vorbisComment/tagDataToVorbisComment/tagDataToVorbisComment.js";
 import type { VorbisCommentEntry } from "../../../tags/vorbisComment/types.js";
 import type { WriteOptions } from "../../../types.js";
@@ -21,7 +23,9 @@ const DEFAULT_VENDOR = "music-metadata-editor";
  * Strategy (mirrors ATL.NET's `Ogg.WriteAsync`):
  * 1. Parse the source pages and extract the existing comment / Vorbis setup
  *    packet bytes.
- * 2. Build a fresh comment packet with the merged tag.
+ * 2. Build a fresh comment packet with the merged tag. Pictures, lyrics and
+ *    chapters replace their existing entries only when the caller supplies
+ *    them; otherwise those entries pass through untouched.
  * 3. Re-page `[comment, setup?]` starting at sequence 1 (the BOS page keeps
  *    sequence 0).
  * 4. Splice the rebuilt header pages between the BOS page and the audio
@@ -41,7 +45,9 @@ export const writeOgg = async (input: Uint8Array, options: WriteOptions): Promis
     entries: parsed.vorbisComment.comments,
     overridePictures: options.pictures !== undefined,
     overrideLyrics: options.lyrics !== undefined,
+    overrideChapters: options.chapters !== undefined,
   });
+  const chapterEntries = chaptersToVorbisComment(options.chapters ?? []);
   const extraEntries = buildVorbisCommentExtras({
     pictures: options.pictures,
     lyrics: options.lyrics,
@@ -49,7 +55,7 @@ export const writeOgg = async (input: Uint8Array, options: WriteOptions): Promis
   const newComment = tagDataToVorbisComment({
     tag: options.tag,
     vendor,
-    preserveEntries: [...preserveEntries, ...extraEntries],
+    preserveEntries: [...preserveEntries, ...extraEntries, ...chapterEntries],
   });
   const commentPacket = buildCommentPacket(newComment, parsed.codecInfo.codec);
 
@@ -88,6 +94,8 @@ type FilterArgs = {
   overridePictures: boolean;
   /** `true` when `options.lyrics` is set — drops the lyrics aliases. */
   overrideLyrics: boolean;
+  /** `true` when `options.chapters` is set — drops the `CHAPTERxxx` keys. */
+  overrideChapters: boolean;
 };
 
 /**
@@ -100,20 +108,17 @@ const filterPreservedExtras = ({
   entries,
   overridePictures,
   overrideLyrics,
+  overrideChapters,
 }: FilterArgs): VorbisCommentEntry[] => {
-  if (!overridePictures && !overrideLyrics) {
-    return [...entries];
-  }
-
-  const dropKeys = new Set<string>();
-  for (const key of MANAGED_EXTRA_KEYS) {
-    const isPictureKey = key === "METADATA_BLOCK_PICTURE";
-    if ((isPictureKey && overridePictures) || (!isPictureKey && overrideLyrics)) {
-      dropKeys.add(key);
-    }
-  }
-
-  return entries.filter((entry) => !dropKeys.has(entry.key.toUpperCase()));
+  const dropKeys = new Set(
+    MANAGED_EXTRA_KEYS.filter((key) =>
+      key === "METADATA_BLOCK_PICTURE" ? overridePictures : overrideLyrics,
+    ),
+  );
+  return entries.filter(
+    (entry) =>
+      !dropKeys.has(entry.key.toUpperCase()) && !(overrideChapters && isChapterKey(entry.key)),
+  );
 };
 
 /**

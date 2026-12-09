@@ -3,6 +3,7 @@ import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { expect, it } from "vitest";
 import { readMetadata, writeMetadata } from "../../mme.js";
+import type { ChapterInfo } from "../../types.js";
 import { parseFlac } from "./parseFlac/parseFlac.js";
 
 const FIXTURES_DIR = resolve(
@@ -164,4 +165,120 @@ it("round-trips rating through the RATING comment", async () => {
 
   const cleared = await writeMetadata(rewritten, { tag: { rating: null } });
   expect((await readMetadata(cleared)).tag.rating).toBeUndefined();
+});
+
+/** List the Vorbis Comment entries of a FLAC file as `KEY=VALUE` lines. */
+const commentLines = (bytes: Uint8Array): string[] =>
+  (parseFlac(bytes).vorbisComment?.comments ?? []).map(({ key, value }) => `${key}=${value}`);
+
+const NEW_CHAPTERS: readonly ChapterInfo[] = [
+  { id: "x", startMs: 0, endMs: 1050, title: "Opening", url: "https://example.com/opening" },
+  { id: "y", startMs: 1050, endMs: 90_000, title: "本編" },
+  { id: "z", startMs: 90_000, endMs: 90_000 },
+];
+
+it("adds chapters to a file that has none and re-reads them", async () => {
+  const updated = await writeMetadata(await loadFixture("basic.flac"), {
+    tag: {},
+    chapters: NEW_CHAPTERS,
+  });
+  expect(commentLines(updated).filter((line) => line.startsWith("CHAPTER"))).toEqual([
+    "CHAPTER001=00:00:00.000",
+    "CHAPTER001NAME=Opening",
+    "CHAPTER001URL=https://example.com/opening",
+    "CHAPTER002=00:00:01.050",
+    "CHAPTER002NAME=本編",
+    "CHAPTER003=00:01:30.000",
+  ]);
+
+  const reread = await readMetadata(updated);
+  expect(reread.chapters).toEqual([
+    { id: "001", startMs: 0, endMs: 1050, title: "Opening", url: "https://example.com/opening" },
+    { id: "002", startMs: 1050, endMs: 90_000, title: "本編" },
+    { id: "003", startMs: 90_000, endMs: 90_000 },
+  ]);
+  expect(reread.tag.title).toBe("FLAC basic");
+});
+
+it("replaces existing chapters without leaving old entries behind", async () => {
+  const updated = await writeMetadata(await loadFixture("chapters.flac"), {
+    tag: {},
+    chapters: [{ id: "only", startMs: 5000, endMs: 6000, title: "Only" }],
+  });
+  expect(commentLines(updated)).toEqual([
+    "TITLE=FLAC chapters",
+    "ARTIST=Tester",
+    "LYRICS=the quick brown fox jumps over the lazy dog",
+    "CHAPTER001=00:00:05.000",
+    "CHAPTER001NAME=Only",
+  ]);
+});
+
+it("removes every chapter entry when given an empty list", async () => {
+  const updated = await writeMetadata(await loadFixture("chapters-loose.flac"), {
+    tag: {},
+    chapters: [],
+  });
+  // `CHAPTERS` is not a chapter key and stays; so does the orphan-free rest.
+  expect(commentLines(updated)).toEqual(["TITLE=FLAC loose chapters", "CHAPTERS=4"]);
+  expect((await readMetadata(updated)).chapters).toEqual([]);
+});
+
+it.each(["chapters.flac", "chapters-loose.flac"])(
+  "leaves the chapter entries of %s untouched when chapters are omitted",
+  async (fixture) => {
+    const original = await loadFixture(fixture);
+    const updated = await writeMetadata(original, {
+      tag: { title: "Retitled" },
+      lyrics: { language: "eng", description: "", unsynchronized: "new lyrics" },
+    });
+    const chapterLines = (bytes: Uint8Array): string[] =>
+      commentLines(bytes).filter((line) => /^chapter/i.test(line));
+    expect(chapterLines(updated)).toEqual(chapterLines(original));
+    expect((await readMetadata(updated)).chapters).toEqual((await readMetadata(original)).chapters);
+    expect((await readMetadata(updated)).tag.title).toBe("Retitled");
+  },
+);
+
+it("keeps pictures, lyrics and unknown entries when chapters are written", async () => {
+  const withExtras = await writeMetadata(await loadFixture("with-picture.flac"), {
+    tag: {},
+    lyrics: { language: "eng", description: "", unsynchronized: "kept lyrics" },
+  });
+  const before = await readMetadata(withExtras);
+  const updated = await writeMetadata(withExtras, { tag: {}, chapters: NEW_CHAPTERS });
+  const after = await readMetadata(updated);
+  expect(after.pictures).toEqual(before.pictures);
+  expect(after.lyrics).toEqual(before.lyrics);
+  expect(after.tag).toEqual(before.tag);
+  // The multi-value ARTIST entry is not managed by the tag mapping.
+  expect(commentLines(updated)).toContain("ARTIST=Tester (alternate)");
+  expect(after.chapters).toHaveLength(3);
+});
+
+it("round-trips loosely written chapters, renumbering them from 001", async () => {
+  const original = await readMetadata(await loadFixture("chapters-loose.flac"));
+  const updated = await writeMetadata(await loadFixture("chapters-loose.flac"), {
+    tag: {},
+    chapters: original.chapters,
+  });
+  const reread = await readMetadata(updated);
+  const withoutId = (chapters: readonly ChapterInfo[]): Omit<ChapterInfo, "id">[] =>
+    chapters.map(({ id: _id, ...rest }) => rest);
+  expect(withoutId(reread.chapters)).toEqual(withoutId(original.chapters));
+  expect(reread.chapters.map((chapter) => chapter.id)).toEqual(["001", "002", "003"]);
+  // The entry with an unreadable time was a chapter key, so the rewrite drops it.
+  expect(reread.warnings).toBeUndefined();
+});
+
+it("writes at most 999 chapters", async () => {
+  const chapters: ChapterInfo[] = Array.from({ length: 1000 }, (_unused, n) => ({
+    id: `c${n}`,
+    startMs: n * 1000,
+    endMs: (n + 1) * 1000,
+  }));
+  const updated = await writeMetadata(await loadFixture("basic.flac"), { tag: {}, chapters });
+  const reread = await readMetadata(updated);
+  expect(reread.chapters).toHaveLength(999);
+  expect(reread.chapters.at(-1)).toMatchObject({ id: "999", startMs: 998_000 });
 });

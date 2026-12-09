@@ -1,4 +1,6 @@
+import { chaptersToVorbisComment } from "../../extras/chapter/converters/chaptersToVorbisComment.js";
 import { lyricsToVorbisComment } from "../../extras/lyrics/converters/lyricsToVorbisComment.js";
+import { isChapterKey } from "../../extras/vorbisCommentExtras/isChapterKey.js";
 import { tagDataToVorbisComment } from "../../tags/vorbisComment/tagDataToVorbisComment/tagDataToVorbisComment.js";
 import type { VorbisCommentEntry } from "../../tags/vorbisComment/types.js";
 import type { PictureInfo, WriteOptions } from "../../types.js";
@@ -22,6 +24,8 @@ const MANAGED_LYRICS_KEYS: readonly string[] = ["LYRICS", "UNSYNCEDLYRICS", "UNS
  * 2. Build a fresh Vorbis Comment block from `options.tag`, preserving any
  *    existing entries whose key isn't managed by the high-level tag mapping.
  *    When `options.lyrics` is set, replace any existing `LYRICS` entries.
+ *    When `options.chapters` is set, replace any existing `CHAPTERxxx`
+ *    entries; otherwise they pass through untouched.
  * 3. Replace the original `PICTURE` blocks when `options.pictures` is set;
  *    otherwise carry them through unchanged.
  * 4. Use {@link rebalancePadding} to size the trailing padding block so the
@@ -37,13 +41,15 @@ export const writeFlac = async (input: Uint8Array, options: WriteOptions): Promi
   const preserveEntries = filterPreservedEntries({
     entries: parsed.vorbisComment?.comments ?? [],
     overrideLyrics: options.lyrics !== undefined,
+    overrideChapters: options.chapters !== undefined,
   });
   const lyricsEntries = synthesizeLyricsEntries(options.lyrics);
+  const chapterEntries = chaptersToVorbisComment(options.chapters ?? []);
 
   const vorbisComment = tagDataToVorbisComment({
     tag: options.tag,
     vendor: existingVendor,
-    preserveEntries: [...preserveEntries, ...lyricsEntries],
+    preserveEntries: [...preserveEntries, ...lyricsEntries, ...chapterEntries],
   });
 
   const pictures = pickPictures({ options, existing: parsed.pictures });
@@ -61,21 +67,26 @@ type FilterArgs = {
   entries: readonly VorbisCommentEntry[];
   /** Whether the writer is overriding lyrics — drops the managed keys when `true`. */
   overrideLyrics: boolean;
+  /** Whether the writer is overriding chapters — drops the `CHAPTERxxx` keys when `true`. */
+  overrideChapters: boolean;
 };
 
 /**
  * Drop entries the writer is about to re-emit so the output never carries
- * duplicate `LYRICS` records alongside the synthesized one.
+ * stale `LYRICS` / `CHAPTERxxx` records alongside the synthesized ones.
  *
  * @returns The filtered entry list, in source order.
  */
-const filterPreservedEntries = ({ entries, overrideLyrics }: FilterArgs): VorbisCommentEntry[] => {
-  if (!overrideLyrics) {
-    return [...entries];
-  }
-
-  const dropKeys = new Set(MANAGED_LYRICS_KEYS);
-  return entries.filter((entry) => !dropKeys.has(entry.key.toUpperCase()));
+const filterPreservedEntries = ({
+  entries,
+  overrideLyrics,
+  overrideChapters,
+}: FilterArgs): VorbisCommentEntry[] => {
+  const lyricsKeys = new Set(overrideLyrics ? MANAGED_LYRICS_KEYS : []);
+  return entries.filter(
+    (entry) =>
+      !lyricsKeys.has(entry.key.toUpperCase()) && !(overrideChapters && isChapterKey(entry.key)),
+  );
 };
 
 /** Build a `LYRICS` entry from {@link WriteOptions.lyrics}, when one was supplied. */
