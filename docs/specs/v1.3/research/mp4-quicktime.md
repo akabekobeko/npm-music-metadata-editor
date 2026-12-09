@@ -34,7 +34,7 @@ mdat                         音声の sample と、title の sample
 
 ## 参照のたどり方
 
-1. 各 `trak` の `tref` を見て、子の `chap` を探す。`chap` の中身は 4 バイト big endian の track_ID の並び
+1. 各 `trak` の `tref` を見て、子の `chap` を探す。`chap` の中身は 4 バイト big endian の track_ID の並び。`tref` の子は拡張サイズ (size = 1 と 64 bit の `largesize`) や size = 0 (親の末尾まで) の box でも読む
 2. その ID を持つ `trak` のうち、`hdlr` の handler type が `text` のものが title の track
 3. 同じ `chap` が指す別の track に、`stsd` が `jpeg` の video track がある場合は chapter 画像の track (v1.3 では扱わない)
 

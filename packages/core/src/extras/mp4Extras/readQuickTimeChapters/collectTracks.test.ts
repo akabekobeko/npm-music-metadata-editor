@@ -13,6 +13,16 @@ const atom = (type: string, ...parts: Uint8Array[]): Buffer => {
   return Buffer.concat([head, payload]);
 };
 
+/** Build an atom in the extended-size form (`1 + type + 64-bit size + payload`). */
+const largeAtom = (type: string, ...parts: Uint8Array[]): Buffer => {
+  const payload = Buffer.concat(parts);
+  const head = Buffer.alloc(16);
+  head.writeUInt32BE(1, 0);
+  head.write(type, 4, 4, "latin1");
+  head.writeBigUInt64BE(BigInt(16 + payload.length), 8);
+  return Buffer.concat([head, payload]);
+};
+
 /** Encode big-endian u32 values. */
 const u32 = (...values: number[]): Buffer => {
   const out = Buffer.alloc(values.length * 4);
@@ -144,6 +154,33 @@ it("stops at a malformed box inside tref instead of failing", () => {
     atom("trak", atom("tref", u32(64), Buffer.from("chap"), u32(2))),
   );
   expect(tracks.map((track) => track.chapterTrackIds)).toEqual([[], []]);
+});
+
+it("reads an extended-size chap and one behind an extended-size sibling", () => {
+  const tracks = collect(
+    atom("trak", atom("tref", largeAtom("chap", u32(2, 3)))),
+    atom("trak", atom("tref", largeAtom("tmcd", u32(9)), atom("chap", u32(4)))),
+  );
+  expect(tracks.map((track) => track.chapterTrackIds)).toEqual([[2, 3], [4]]);
+});
+
+it("reads a chap whose size 0 runs to the end of tref", () => {
+  const [track] = collect(atom("trak", atom("tref", u32(0), Buffer.from("chap"), u32(2, 3))));
+  expect(track?.chapterTrackIds).toEqual([2, 3]);
+});
+
+it("stops at an extended-size box that is truncated or runs past tref", () => {
+  const past = largeAtom("chap", u32(2));
+  past.writeBigUInt64BE(0xffff_ffff_ffff_ffffn, 8);
+  const short = largeAtom("chap", u32(2));
+  short.writeBigUInt64BE(8n, 8);
+  const tracks = collect(
+    atom("trak", atom("tref", past)),
+    atom("trak", atom("tref", short)),
+    // Size 1 but no room for the 64-bit size.
+    atom("trak", atom("tref", u32(1), Buffer.from("chap"), u32(2))),
+  );
+  expect(tracks.map((track) => track.chapterTrackIds)).toEqual([[], [], []]);
 });
 
 it("ignores trailing bytes of a chap that do not make a whole track ID", () => {
