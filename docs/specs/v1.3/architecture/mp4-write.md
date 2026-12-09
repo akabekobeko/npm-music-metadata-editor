@@ -6,10 +6,22 @@ MP4 / M4A / M4B へ chapter を書く仕様です。読み取りは [MP4 chapter
 
 - `options.chapters` が `undefined` なら chapter に一切触れない (v1.2 と同じ)
 - 配列が渡されたら、既存の chapter を取り除いてから **Nero と QuickTime の両方** を書く。空配列なら取り除くだけ
+- ただし、渡された chapter が **ファイルから読める chapter と同じ** なら chapter に触れない (「変更のない chapter」を参照)
 - QuickTime 形式の書き方 (sample の配置、`trak` の中身) は **ATL.NET の方式を踏襲する**。実績のある配置にあわせ、再生アプリとの互換性の検証を減らす
 - 既存の chapter 画像を失う書き込みは、オプションで明示されたときだけ行う
 
 両方を書くのは、Apple 製のアプリが QuickTime だけを、一部の再生アプリが Nero だけを読むためです。形式を選ぶオプションは設けません。
+
+## 変更のない chapter
+
+`loadTrack` が返す `Track` は常に `chapters` を持つため、tag だけを変えて `saveTrack` へ渡すと chapter も渡されます。MP4 では書き直しが無害ではありません。title と時刻しか残らず、chapter 画像を持つファイルや sample が連続していないファイルでは保存全体が拒否されます。
+
+そこで `writeMp4` は、渡された chapter を [読み取り](mp4-read.md) の結果と比べ、同じなら `chapters` が `undefined` のときと同じ経路を通ります。
+
+- 比べるのは末端の chapter を `startMs` 順に並べたものの、開始・終了時刻 (ms に丸める) と title。title のないものと空文字は同じとみなす
+- `id`、`url`、`picture`、階層は MP4 に書かれないので比べない
+- 片方の形式しかないファイルに同じ内容を渡しても、もう片方の形式は足されない。足したい場合は一度空配列で消してから書く
+- core の `saveTrack`、CLI、GUI のどの経路にも効く。CLI の `mme write` などは現状 `chapters` を渡しているが、この判定により chapter と画像には触れない
 
 ## 現在の writer
 
@@ -22,10 +34,11 @@ Nero は `udta` の子を足すだけなので、この枠組みに収まりま�
 `chpl` を生成し、`buildUdtaAtom` で `udta` の子に加えます。既存の `chpl` は取り除きます。
 
 - version 1、flags 0、不明の 4 バイトは 0、件数 1 バイト
-- 開始時刻は `BigInt(startMs) * 10000n` を 8 バイトで書く
+- 開始時刻は `BigInt(Math.round(startMs)) * 10000n` を 8 バイトで書く
 - title は UTF-8 で 255 バイトまで。超える場合は文字の境界で切る
 - 件数は先頭から 255 件で打ち切る
 - chapter が 0 件なら `chpl` を書かない
+- `udta` の中では `meta` の直前に置く
 
 ## QuickTime の書き出し
 
@@ -34,11 +47,11 @@ Nero は `udta` の子を足すだけなので、この枠組みに収まりま�
 | 対象 | 内容 |
 | --- | --- |
 | chapter track の `trak` | `moov` の子として、`udta` の直前に置く。`udta` がなければ末尾 |
-| 音声 track の `tref` / `chap` | 最初の音声 track (`hdlr` が `soun`) に追加する。`tref` があれば `chap` を追記、`chap` があれば置き換える |
-| `mvhd` の `next_track_ID` | chapter track の ID + 1 以上にする |
+| 音声 track の `tref` / `chap` | 最初の音声 track (`hdlr` が `soun`) に追加する。`tref` があれば `chap` を追記、`chap` があれば置き換える。音声 track がなければ、それまで `chap` を持っていた track、それもなければ最初の track |
+| `mvhd` の `next_track_ID` | 元の値が「全 track の最大の ID + 1」なら、書き込み後もその関係を保つ (chapter track を消せば下がる)。それ以外は、足りないときだけ引き上げる |
 | title の sample | **最初の `mdat` の payload の先頭** に挿入する |
 
-chapter track の ID は、既存の全 track の track_ID の最大 + 1 です。
+chapter track の ID は、取り除く chapter の track を除いた全 track の track_ID の最大 + 1 です。差し替えでは元の ID に戻るのが普通です。参照する track が 1 つもないファイルは `MmeError` を投げます。
 
 ### sample の配置
 
@@ -47,7 +60,10 @@ ATL.NET と同じ配置です。
 - 既存の QuickTime chapter がない場合: 最初の `mdat` の payload の先頭に、全 chapter の sample を連続して挿入する
 - 既存の QuickTime chapter がある場合: その sample が占める範囲を、新しい sample で置き換える。どの `mdat` にあってもその位置のまま
 - `mdat` の header の size を、増減したバイト数だけ更新する。64 bit の拡張 size を使う `mdat` はその値を、size が 0 (ファイル末尾まで) の `mdat` は 0 のままにする
+- 32 bit の size に収まらなくなる `mdat` は `MmeError` を投げる (拡張 size への変換はしない)
 - `mdat` がないファイルは対象外とし、`MmeError` を投げる
+- `moof` を持つ fragmented MP4 は、`mdat` を書き換える場合に `MmeError` を投げる。fragment 内の offset を補正しないため
+- 既存の chapter track の sample table が読めない、または sample が 0 件の場合は、範囲が分からないので `trak` だけを落とし、新しい sample は最初の `mdat` の先頭へ挿入する。古い sample のバイト列は参照されないまま残る。[読み取り](mp4-read.md) の上限 (10,000 件) を超える table も同じ
 
 挿入によって、それより後ろにある音声の sample はすべて後ろへずれます。補正は「offset の補正」を参照してください。
 
@@ -77,12 +93,17 @@ ATL.NET が書く内容にあわせます。
 - 各 atom の固定部分のバイト列は ATL.NET の `writeQTChaptersTrack` を基準にします
 - 既存の chapter track が `edts` を持つ場合、ATL.NET はそのまま書き戻します。同じ扱いにします
 
-ATL.NET と変える点は次の 2 つだけです。
+ATL.NET と変える点は次のとおりです。
 
 | 項目 | ATL.NET | 本ライブラリー |
 | --- | --- | --- |
 | chunk offset | 常に 32 bit の `stco` | offset が 2^32 以上なら `co64` |
-| 新しい track の ID | 走査した track の数から決める | 既存の最大の ID + 1 |
+| 新しい track の ID | 走査した track の数から決める | 残る track の最大の ID + 1 |
+| `tkhd` / `mdhd` の作成・更新時刻 | 書き込み時の現在時刻 | `mvhd` の作成・更新時刻。同じ入力から同じバイト列を得るため |
+| `tkhd` の duration | そのまま書く | 32 bit に収まらなければ上限に丸める |
+| title の長さ | 制限なし (長さの 2 バイトがあふれる) | UTF-8 で 65,535 バイトまで。文字の境界で切る |
+
+全 chapter の長さの合計が 32 bit の `mdhd` duration (約 49.7 日) を超える場合は `MmeError` (`invalid-tag`) を投げます。
 
 ### 時刻の制約
 
@@ -117,7 +138,7 @@ overwriteChapterPictures?: boolean;
 
 - 空配列 (全削除) も「`chapters` あり」に含みます
 - 拒否するときは chapter だけを飛ばさず、保存全体を失敗にします。同じ呼び出しの tag の変更も書きません。一部だけ書かれた状態を作らないためです
-- `MmeError` の `code` は chapter 画像による拒否と分かる専用の値にします。CLI と GUI はこれを見て案内を出します
+- `MmeError` の `code` は **`chapter-pictures-present`** です。CLI と GUI はこれを見て案内を出します。sample が連続していないなど、ほかの理由による拒否は `unsupported-feature` です
 - 画像の track があることは、読み取り時の `Warning` でも分かります ([読み取り](mp4-read.md))。呼び出し側は保存の前に判定できます
 - MP4 以外のフォーマットではこのオプションを無視します。ID3v2 は chapter 画像を書けるため失われません
 - `saveTrack` も同じオプションを受け取り、`writeMetadata` へ渡します
@@ -132,7 +153,7 @@ chapter を書き換える前に、既存のものを次のとおり取り除き
 | --- | --- |
 | `chpl` | `udta` から落とす |
 | chapter の text track | `trak` を `moov` から落とす |
-| `tref` / `chap` | `chap` を落とす。`tref` が空になれば `tref` も落とす |
+| `tref` / `chap` | 取り除く track の ID を `chap` から除く。`chap` が空になれば `chap` を、`tref` が空になれば `tref` も落とす |
 | title の sample | `mdat` 内の範囲を、新しい sample で置き換える (空配列なら 0 バイトで置き換える) |
 | chapter 画像の track と sample | `overwriteChapterPictures` が `true` のときだけ、`trak` と sample の範囲を取り除く |
 
@@ -166,4 +187,23 @@ chapter を書き換える前に、既存のものを次のとおり取り除き
 - chapter 画像の track を持つファイル: オプションなしで拒否されファイルが変わらない、オプションありで画像の track が消える、`chapters` 未指定では画像が残る
 - sample が連続していないファイルで拒否される
 - 音声の sample が挿入後も正しい位置を指す (補正前後で各 chunk の先頭のバイト列が一致する)
-- 書いたファイルを ffprobe が読めること (CI に載せるかは Phase 4 で決める)
+- 書いたファイルを外部の reader が読めること (下の「外部の reader での確認」)
+
+### 外部の reader での確認
+
+**手動の手順** とし、CI には載せません。理由は [読み取り](mp4-read.md) と同じで、外部ツールの導入が要り、版によって結果が変わるためです。確認用のファイルもリポジトリーへ取り込みません。
+
+- 対象: chapter のないファイルへの追加、Nero のみ・QuickTime のみ・両方を持つファイルの差し替えと全削除、`moov` が末尾のファイル
+- `ffprobe -v error -show_chapters <file>` の件数・開始時刻・title が、書いた chapter と一致する。`ffprobe -v error -show_format <file>` がエラーを出さない
+- macOS では AVFoundation (`AVAsset.loadChapterMetadataGroups`) でも同じ内容が読め、`isPlayable` が `true` になる。QuickTime Player、Apple Books、VLC などで chapter の一覧と、chapter を選んだときの再生位置を確かめる
+- 音声が壊れていないこと: 書き込み前後のファイルを `afconvert` か `ffmpeg` で PCM にデコードし、結果が一致する
+
+実装時 (2026-12) の確認結果:
+
+| 確認 | 結果 |
+| --- | --- |
+| AVFoundation での読み取り | ATL.NET のテスト データ 4 件と生成フィクスチャー 2 件に 3 件の chapter を書き、件数・開始時刻・title が一致。全削除したファイルは 0 件。どれも `isPlayable` は `true` |
+| 音声のデコード | `afconvert` でデコードできた 2 件 (Nero のみ、QuickTime のみ) で、書き込み前・差し替え後・全削除後の PCM が一致 |
+| ffprobe / 再生アプリ | **未確認**。実装した環境に ffmpeg がなく、再生アプリでの目視もしていない |
+
+AVFoundation は最後の chapter を movie の終わりまで延ばして返します。`endMs` の比較には使えません。
