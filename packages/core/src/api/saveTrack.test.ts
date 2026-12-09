@@ -98,3 +98,13 @@ it("forwards null deletion markers on the tag to the writer", async () => {
   await saveTrack({ ...track, tag: { ...track.tag, bpm: null, album: "" } }, { source });
   expect(receivedOptions?.tag).toEqual({ title: "Edited", bpm: null, album: "" });
 });
+
+it("leaves the file untouched when the chapters fail validation", async () => {
+  const track = trackOf({ chapters: [{ id: "ch1", startMs: 2000, endMs: 1000 }] });
+  await expect(saveTrack(track, { source: sourcePath })).rejects.toMatchObject({
+    name: "MmeError",
+    code: "invalid-tag",
+  });
+  expect(receivedOptions).toBeUndefined();
+  expect(new Uint8Array(await readFile(sourcePath))).toEqual(new Uint8Array([0x49, 0x44, 0x33]));
+});

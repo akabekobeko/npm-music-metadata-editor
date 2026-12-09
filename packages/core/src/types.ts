@@ -266,6 +266,10 @@ export type WriteOptions = {
   /**
    * Chapters to write. When omitted the existing chapters are preserved; when
    * present, the existing chapters are replaced wholesale.
+   *
+   * Every chapter (nested `subChapters` included) must have a finite,
+   * non-negative `startMs` / `endMs` with `endMs >= startMs`; otherwise the
+   * write is rejected with an `MmeError` (`invalid-tag`).
    */
   chapters?: readonly ChapterInfo[];
   /**
