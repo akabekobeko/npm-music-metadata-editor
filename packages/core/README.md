@@ -170,6 +170,7 @@ try {
 | `invalid-tag` | A tag block was found but its bytes were structurally invalid. |
 | `truncated-input` | The input ended before a required structure could be read in full. |
 | `unsupported-feature` | The input uses a feature not yet supported (e.g. compression / encryption). |
+| `chapter-pictures-present` | Chapters were to be replaced in an MP4 file that carries chapter pictures. Pass `overwriteChapterPictures: true` to remove the pictures and write. |
 
 Recoverable problems do not throw — they are collected as non-fatal diagnostics on `Track.warnings: readonly Warning[]`. For example, a single malformed frame inside an otherwise valid tag falls into this category.
 

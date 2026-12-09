@@ -11,15 +11,26 @@ type Args = {
   udta: Atom | undefined;
   /** The newly built `meta` atom bytes. */
   newMeta: Uint8Array;
+  /**
+   * Replace the Nero chapters: the existing `chpl` is dropped and `chpl`,
+   * when given, is added. Omit to keep an existing `chpl` exactly as it is.
+   */
+  neroChapters?: { chpl?: Uint8Array };
 };
 
 /**
- * Rebuild the `udta` atom replacing (or inserting) its `meta` child.
+ * Rebuild the `udta` atom replacing (or inserting) its `meta` child, and its
+ * `chpl` child when the Nero chapters are being rewritten.
+ *
+ * `meta` always comes last; a new `chpl` sits right before it.
  *
  * @returns The complete `udta` atom bytes.
  */
-export const buildUdtaAtom = ({ source, udta, newMeta }: Args): Uint8Array => {
+export const buildUdtaAtom = ({ source, udta, newMeta, neroChapters }: Args): Uint8Array => {
   const otherChildren =
-    udta?.children?.filter((c) => c.type !== "meta").map((c) => sliceAtom(source, c)) ?? [];
-  return buildAtom("udta", concat([...otherChildren, newMeta]));
+    udta?.children
+      ?.filter((c) => c.type !== "meta" && (neroChapters === undefined || c.type !== "chpl"))
+      .map((c) => sliceAtom(source, c)) ?? [];
+  const chpl = neroChapters?.chpl === undefined ? [] : [neroChapters.chpl];
+  return buildAtom("udta", concat([...otherChildren, ...chpl, newMeta]));
 };

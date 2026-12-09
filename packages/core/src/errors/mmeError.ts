@@ -13,7 +13,12 @@ export type MmeErrorCode =
   /** The input ended before a required structure could be read in full. */
   | "truncated-input"
   /** The input uses a feature we do not yet support (e.g. compression / encryption). */
-  | "unsupported-feature";
+  | "unsupported-feature"
+  /**
+   * Chapters were not written because the file carries chapter pictures the
+   * writer cannot keep; `overwriteChapterPictures` allows the write.
+   */
+  | "chapter-pictures-present";
 
 /**
  * Tagged error type thrown by the public API.
