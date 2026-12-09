@@ -743,3 +743,63 @@ it("patches only the mvhd it read next_track_ID from when moov holds a second on
     CHAPTERS.map((chapter) => chapter.title),
   );
 });
+
+it("removes the chapters of every referrer and every listed text track for an empty list", async () => {
+  const { bytes } = buildMp4({
+    layout: [
+      "moov",
+      {
+        pieces: [
+          audio("a1", "AUDIO-ONE"),
+          titles("t", "One"),
+          titles("x", "Other"),
+          titles("y", "Third"),
+        ],
+      },
+    ],
+    tracks: [
+      { id: 1, handler: "soun", entry: "mp4a", chunks: ["a1"], tref: atom("chap", u32(2, 3)) },
+      { id: 2, handler: "text", entry: "text", chunks: ["t"], durations: [1_000] },
+      { id: 3, handler: "text", entry: "text", chunks: ["x"], durations: [1_000] },
+      { id: 4, handler: "soun", entry: "mp4a", chunks: [], tref: atom("chap", u32(5)) },
+      { id: 5, handler: "text", entry: "text", chunks: ["y"], durations: [1_000] },
+    ],
+  });
+  expect((await readMp4(bytes)).chapters).toHaveLength(1);
+
+  const cleared = await writeMp4(bytes, { tag: {}, chapters: [] });
+  const after = inspect(cleared);
+  expect(after.tracks.map((track) => track.trackId)).toEqual([1, 4]);
+  expect(after.tracks.every((track) => track.chapterTrackIds.length === 0)).toBe(true);
+  expect((await readMp4(cleared)).chapters).toEqual([]);
+  expect(Buffer.from(cleared).includes(Buffer.from("Other"))).toBe(false);
+  expect(Buffer.from(cleared).includes(Buffer.from("Third"))).toBe(false);
+  expect(Buffer.from(cleared).includes(Buffer.from("AUDIO-ONE"))).toBe(true);
+});
+
+it("converts the edit list of a replaced chapter track that ran at another timescale", async () => {
+  const { bytes } = chapteredFile({
+    tracks: [
+      { id: 1, handler: "soun", entry: "mp4a", chunks: ["a1", "a2"], tref: atom("chap", u32(2)) },
+      {
+        id: 2,
+        handler: "text",
+        entry: "text",
+        chunks: ["t"],
+        timescale: 48_000,
+        durations: [48_000, 96_000],
+        edts: atom("edts", atom("elst", u32(0, 1, 3_000, 48_000, 0x0001_0000))),
+      },
+    ],
+  });
+  const written = await writeMp4(bytes, { tag: {}, chapters: CHAPTERS });
+  const text = inspect(written).tracks.find((track) => track.handlerType === "text");
+  const kept = text?.trak.children?.find((child) => child.type === "edts") as Atom;
+  expect(text?.timescale).toBe(1_000);
+  expect(
+    Buffer.compare(
+      written.subarray(kept.offset, kept.offset + kept.size),
+      atom("edts", atom("elst", u32(0, 1, 3_000, 1_000, 0x0001_0000))),
+    ),
+  ).toBe(0);
+});

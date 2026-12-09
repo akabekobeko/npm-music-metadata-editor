@@ -81,7 +81,7 @@ sample の範囲は chapter track の sample table から求めるため、壊�
 - 取り除く・置き換える範囲が、残す track の chunk と重なる
 - 挿入点が、残す track の chunk の内側にある
 
-残す track の chunk の範囲は `stco` / `co64`、`stsc`、`stsz` から求めます。大きさを求められない chunk は、先頭の 1 バイトだけを対象にします。
+残す track の chunk の範囲は `stco` / `co64`、`stsc`、`stsz` (または `stz2`) から求めます。大きさを求められない chunk は、ファイルの末尾まで続くものとして扱います。その chunk の先頭より後ろを変更する書き込みは、安全を確かめられないため拒否します。sample を 1 つも持たない track の chunk は空として扱います。
 
 ### trak の中身
 
@@ -101,7 +101,7 @@ ATL.NET が書く内容にあわせます。
 
 - sample は「長さ 2 バイト、UTF-8 の title、`encd` atom 12 バイト」です
 - 各 atom の固定部分のバイト列は ATL.NET の `writeQTChaptersTrack` を基準にします
-- 既存の chapter track が `edts` を持つ場合、ATL.NET はそのまま書き戻します。同じ扱いにします
+- 既存の chapter track が `edts` を持つ場合、ATL.NET はそのまま書き戻します。本ライブラリーも引き継ぎますが、`elst` の `media_time` は元の track の timescale の単位なので、新しい track の timescale (1000) へ換算します。換算できない `elst` (元の timescale が読めない、未知の version、途中で切れている) は引き継ぎません
 
 ATL.NET と変える点は次のとおりです。
 
@@ -112,6 +112,7 @@ ATL.NET と変える点は次のとおりです。
 | `tkhd` / `mdhd` の作成・更新時刻 | 書き込み時の現在時刻 | `mvhd` の作成・更新時刻。同じ入力から同じバイト列を得るため |
 | `tkhd` の duration | そのまま書く | 32 bit に収まらなければ上限に丸める |
 | title の長さ | 制限なし (長さの 2 バイトがあふれる) | UTF-8 で 65,535 バイトまで。文字の境界で切る |
+| `edts` の引き継ぎ | そのまま書き戻す | `media_time` を timescale 1000 へ換算する |
 
 全 chapter の長さの合計が 32 bit の `mdhd` duration (約 49.7 日) を超える場合は `MmeError` (`invalid-tag`) を投げます。
 
@@ -162,10 +163,10 @@ chapter を書き換える前に、既存のものを次のとおり取り除き
 | 対象 | 処理 |
 | --- | --- |
 | `chpl` | `udta` から落とす |
-| chapter の text track | `trak` を `moov` から落とす |
+| chapter の text track | `trak` を `moov` から落とす。[読み取り](mp4-read.md) が選ぶ 1 本だけでなく、どれかの track の `chap` が挙げる text track をすべて落とす。残すと、次の読み取りで古い chapter が現れるため |
 | `tref` / `chap` | 取り除く track の ID を `chap` から除く。`chap` が空になれば `chap` を、`tref` が空になれば `tref` も落とす |
-| title の sample | `mdat` 内の範囲を、新しい sample で置き換える (空配列なら 0 バイトで置き換える) |
-| chapter 画像の track と sample | `overwriteChapterPictures` が `true` のときだけ、`trak` と sample の範囲を取り除く |
+| title の sample | 読み取りが選ぶ track の範囲を、新しい sample で置き換える (空配列なら 0 バイトで置き換える)。ほかの text track の sample は取り除く |
+| chapter 画像の track と sample | `overwriteChapterPictures` が `true` のときだけ、`trak` と sample の範囲を取り除く。どの track の `chap` が挙げる画像の track も保護の対象 |
 
 追加してから削除すると、ファイルは追加前の大きさに戻ります。ATL.NET のテストも同じ性質を確認しています。
 

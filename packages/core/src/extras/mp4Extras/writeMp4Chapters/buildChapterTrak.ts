@@ -1,8 +1,6 @@
 import { Buffer } from "node:buffer";
 import { buildAtom } from "../../../formats/mp4/writeMp4/buildAtom.js";
-
-/** Ticks per second of the chapter track: durations are stored in milliseconds. */
-const CHAPTER_TIMESCALE = 1000;
+import { CHAPTER_TIMESCALE } from "./constants.js";
 
 /** Largest value of the 32-bit fields used throughout the track. */
 const UINT32_MAX = 0xffff_ffff;

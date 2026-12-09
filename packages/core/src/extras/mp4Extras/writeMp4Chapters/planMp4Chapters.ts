@@ -1,7 +1,6 @@
 import { Buffer } from "node:buffer";
 import { createMmeError } from "../../../errors/mmeError.js";
 import type { Atom } from "../../../formats/mp4/atom/types.js";
-import { sliceAtom } from "../../../formats/mp4/writeMp4/sliceAtom.js";
 import type { ChapterInfo } from "../../../types.js";
 import { flattenChapters } from "../../chapter/flattenChapters.js";
 import { collectTracks } from "../readQuickTimeChapters/collectTracks.js";
@@ -13,6 +12,7 @@ import { buildMdatEdits, type MdatChange } from "./buildMdatEdits.js";
 import { computeChapterDurations } from "./computeChapterDurations.js";
 import { locateSampleRange } from "./locateSampleRange.js";
 import { readMovieHeader } from "./readMovieHeader.js";
+import { rescaleEdts } from "./rescaleEdts.js";
 import type { Mp4ChapterPlan, PlannedChapterTrack } from "./types.js";
 
 /** Largest value of the 32-bit fields of a version 0 track. */
@@ -36,8 +36,9 @@ type Args = {
  * Decide how to replace the chapters of an MP4 file, and reject the write
  * when it cannot be done without damage.
  *
- * The existing QuickTime chapters are located (title track, picture tracks,
- * the bytes of their samples) and marked for removal. When there are chapters
+ * The existing QuickTime chapters are located (every title and picture track
+ * that any `chap` reference lists, and the bytes of their samples) and
+ * marked for removal. When there are chapters
  * to write, their title samples take the place of the old ones, or go to the
  * front of the first `mdat` when the file had none; the new track gets the
  * lowest free `track_ID` above the remaining tracks, and the first audio
@@ -63,7 +64,11 @@ export const planMp4Chapters = ({
 }: Args): Mp4ChapterPlan => {
   const tracks = collectTracks(source, moov);
   const existing = resolveChapterTracks(tracks);
-  const pictureTracks = existing?.pictureTracks ?? [];
+  // Every track any `chap` lists goes, not only the ones a reader picks:
+  // whatever stayed referenced would read back as the old chapters.
+  const referenced = referencedTracks(tracks);
+  const pictureTracks = referenced.filter((track) => track.sampleEntryType === "jpeg");
+  const titleTracks = referenced.filter((track) => track.handlerType === "text");
   if (pictureTracks.length > 0 && !overwriteChapterPictures) {
     throw createMmeError({
       code: "chapter-pictures-present",
@@ -72,19 +77,22 @@ export const planMp4Chapters = ({
     });
   }
 
-  const titleTrack = existing?.titleTrack;
-  const removed = [
-    ...new Set([...(titleTrack === undefined ? [] : [titleTrack]), ...pictureTracks]),
-  ];
+  const titleTrack = existing?.titleTrack ?? titleTracks[0];
+  const removed = [...new Set([...titleTracks, ...pictureTracks])];
   const remaining = tracks.filter((track) => !removed.includes(track));
 
   const leaves = flattenChapters(chapters).toSorted((a, b) => a.startMs - b.startMs);
   const samples = buildChapterSamples(leaves);
   const sampleBytes = Buffer.concat(samples);
 
-  // Picture samples are only ever removed; title samples are replaced.
-  const changes: MdatChange[] = pictureTracks.flatMap((track) => {
-    const range = locateSampleRange({ source, tree, track, label: "picture" });
+  // The samples of one title track are replaced; all others are only removed.
+  const changes: MdatChange[] = removed.flatMap((track) => {
+    if (track === titleTrack) {
+      return [];
+    }
+
+    const label = track.handlerType === "text" ? "title" : "picture";
+    const range = locateSampleRange({ source, tree, track, label });
     return range === undefined
       ? []
       : [
@@ -134,7 +142,7 @@ export const planMp4Chapters = ({
           movieTimescale: header.timescale,
           creationTime: header.creationTime,
           modificationTime: header.modificationTime,
-          ...copyEdts(source, titleTrack),
+          ...carryEdts(source, titleTrack),
           samples: {
             offset: samplesAt.offset,
             oldLength: samplesAt.length,
@@ -258,16 +266,30 @@ const planTrack = (track: PlannedChapterTrack): PlannedChapterTrack => {
 };
 
 /**
- * Copy the `edts` atom of the title track being replaced, so the new track
- * keeps its edit list.
+ * Carry the edit list of the title track being replaced over to the new one.
  *
  * @param source - Whole-file bytes.
  * @param titleTrack - The existing title track, when there is one.
- * @returns `{ edts }`, or an empty object when there is nothing to carry over.
+ * @returns `{ edts }`, or an empty object when there is nothing usable to carry over.
  */
-const copyEdts = (source: Uint8Array, titleTrack: Mp4Track | undefined): { edts?: Uint8Array } => {
-  const edts = titleTrack?.trak.children?.find((child) => child.type === "edts");
-  return edts === undefined ? {} : { edts: sliceAtom(source, edts) };
+const carryEdts = (source: Uint8Array, titleTrack: Mp4Track | undefined): { edts?: Uint8Array } => {
+  const atom = titleTrack?.trak.children?.find((child) => child.type === "edts");
+  const edts =
+    atom === undefined
+      ? undefined
+      : rescaleEdts({ source, edts: atom, fromTimescale: titleTrack?.timescale });
+  return edts === undefined ? {} : { edts };
+};
+
+/**
+ * Collect every track that a `tref` / `chap` of any track lists.
+ *
+ * @param tracks - All tracks of the file.
+ * @returns The referenced tracks, each once, in file order.
+ */
+const referencedTracks = (tracks: readonly Mp4Track[]): Mp4Track[] => {
+  const ids = new Set(tracks.flatMap((track) => track.chapterTrackIds));
+  return tracks.filter((track) => track.trackId !== undefined && ids.has(track.trackId));
 };
 
 /** Arguments for {@link planNextTrackId}. */

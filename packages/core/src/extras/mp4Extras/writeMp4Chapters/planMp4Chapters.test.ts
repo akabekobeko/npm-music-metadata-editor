@@ -268,3 +268,56 @@ it("rejects chapters when the largest track ID leaves no room for another", () =
     ),
   ).not.toThrow();
 });
+
+it("removes every title track that any chap lists, replacing only the one that is read", () => {
+  const { result, traks, offsets } = plan({
+    layout: [
+      "moov",
+      {
+        pieces: [
+          piece("a", "AUDIO"),
+          piece("t", "old-titles"),
+          piece("x", "other"),
+          piece("y", "third"),
+        ],
+      },
+    ],
+    tracks: [
+      { ...AUDIO, tref: atom("chap", u32(2, 3)) },
+      { id: 2, handler: "text", entry: "text", chunks: ["t"] },
+      { id: 3, handler: "text", entry: "text", chunks: ["x"] },
+      { id: 4, handler: "soun", entry: "mp4a", chunks: [], tref: atom("chap", u32(5)) },
+      { id: 5, handler: "text", entry: "text", chunks: ["y"] },
+    ],
+  });
+  expect(result.removedTraks).toEqual([traks[1], traks[2], traks[4]]);
+  expect([...result.removedTrackIds]).toEqual([2, 3, 5]);
+  expect(result.track).toMatchObject({ trackId: 5, samples: { offset: offsets.t, oldLength: 10 } });
+  expect(
+    result.dataEdits
+      .filter((edit) => edit.oldLength !== 4 || edit.bytes.length !== 4)
+      .map((edit) => [edit.offset, edit.oldLength, edit.bytes.length])
+      .toSorted(([a = 0], [b = 0]) => a - b),
+  ).toEqual([
+    [offsets.t, 10, 34],
+    [offsets.x, 5, 0],
+    [offsets.y, 5, 0],
+  ]);
+});
+
+it("protects the pictures a second referrer lists", () => {
+  const spec: Mp4Spec = {
+    layout: [
+      "moov",
+      { pieces: [piece("a", "AUDIO"), piece("t", "old-titles"), piece("p", "JPEG")] },
+    ],
+    tracks: [
+      { ...AUDIO, tref: atom("chap", u32(2)) },
+      { id: 2, handler: "text", entry: "text", chunks: ["t"] },
+      { id: 3, handler: "soun", entry: "mp4a", chunks: [], tref: atom("chap", u32(4)) },
+      { id: 4, handler: "vide", entry: "jpeg", chunks: ["p"] },
+    ],
+  };
+  expect(() => plan(spec)).toThrow(expect.objectContaining({ code: "chapter-pictures-present" }));
+  expect([...plan(spec, { overwrite: true }).result.removedTrackIds]).toEqual([2, 4]);
+});
