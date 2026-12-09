@@ -83,4 +83,4 @@ Nero と QuickTime は別々の PR にできます。Nero は `udta` の再構�
 - Phase 2 / 3 は Phase 1 に依存し、互いには独立です
 - Phase 4 は Phase 3 の解析結果 (既存 chapter の位置) を使います
 - Phase 5 / 6 は Phase 1 があれば着手でき、フォーマットの対応は core の進行にあわせて自動的に広がります
-- Phase 6 の「chapter を変更した行だけ送る」変更は、Phase 4 より前に入れます。入れないまま MP4 の書き込みが有効になると、tag だけを編集した保存でも chapter が書き直されます ([現状](research/current-state.md))
+- Phase 6 の「chapter を変更した行だけ送る」変更は、Phase 4 より前に入れます。入れないまま MP4 の書き込みが有効になると、tag だけを編集した保存でも chapter が書き直されます ([現状](research/current-state.md))。Phase 4 では core 側にも、ファイルと同じ chapter は書き直さない判定を入れました ([MP4 chapter の書き込み](architecture/mp4-write.md))

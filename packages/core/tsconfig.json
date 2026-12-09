@@ -9,6 +9,6 @@
     "isolatedModules": true,
     "types": ["node"]
   },
-  "include": ["src/**/*", "scripts/**/*", "vitest.config.ts"],
+  "include": ["src/**/*", "scripts/**/*", "tests/helpers/**/*", "vitest.config.ts"],
   "exclude": ["dist", "node_modules", "coverage"]
 }

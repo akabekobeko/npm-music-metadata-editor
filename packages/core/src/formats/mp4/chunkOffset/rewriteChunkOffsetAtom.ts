@@ -1,4 +1,5 @@
 import { Buffer } from "node:buffer";
+import { createMmeError } from "../../../errors/mmeError.js";
 import type { Atom } from "../atom/types.js";
 
 /** Bytes consumed by `(version + flags) + entry_count` at the start of a chunk-offset payload. */
@@ -30,6 +31,8 @@ type Args = {
  * @returns A new `Uint8Array` with the rewritten box bytes.
  * @throws when the atom is neither `stco` nor `co64`, or when its payload is
  *   malformed.
+ * @throws {@link MmeError} (`unsupported-feature`) when a remapped offset no
+ *   longer fits an `stco` entry.
  */
 export const rewriteChunkOffsetAtom = ({ source, atom, remap }: Args): Uint8Array => {
   if (atom.type !== "stco" && atom.type !== "co64") {
@@ -66,9 +69,10 @@ export const rewriteChunkOffsetAtom = ({ source, atom, remap }: Args): Uint8Arra
       const oldOffset = out.readUInt32BE(cursor);
       const newOffset = remap(oldOffset);
       if (newOffset < 0 || newOffset > 0xffffffff) {
-        throw new Error(
-          `rewriteChunkOffsetAtom: stco entry ${i} → ${newOffset} does not fit in 32 bits`,
-        );
+        throw createMmeError({
+          code: "unsupported-feature",
+          message: `cannot rewrite the MP4 file: chunk offset ${newOffset} no longer fits the 32-bit stco table`,
+        });
       }
 
       out.writeUInt32BE(newOffset, cursor);

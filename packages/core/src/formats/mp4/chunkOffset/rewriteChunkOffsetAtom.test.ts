@@ -84,5 +84,5 @@ it("rejects offsets that no longer fit in 32 bits for stco", () => {
       atom: root,
       remap: () => 0x100000000,
     }),
-  ).toThrow(/does not fit in 32 bits/);
+  ).toThrow(/no longer fits the 32-bit stco table/);
 });

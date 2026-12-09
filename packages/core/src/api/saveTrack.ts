@@ -27,8 +27,12 @@ export const saveTrack = async (
   track: SavableTrack,
   options: SaveTrackOptions,
 ): Promise<Uint8Array | undefined> => {
-  const writeOptions = trackToWriteOptions(track);
-  const bytes = await writeMetadata(options.source, writeOptions);
+  const bytes = await writeMetadata(options.source, {
+    ...trackToWriteOptions(track),
+    ...(options.overwriteChapterPictures === undefined
+      ? {}
+      : { overwriteChapterPictures: options.overwriteChapterPictures }),
+  });
   const outputPath = resolveOutputPath(options);
   if (outputPath !== undefined) {
     await writeFileBuffer(outputPath, bytes);

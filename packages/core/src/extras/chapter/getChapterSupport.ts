@@ -33,11 +33,7 @@ const VORBIS_COMMENT: ChapterSupport = {
   maxCount: MAX_VORBIS_COMMENT_CHAPTERS,
 };
 
-/**
- * Chapter support of each format once its reader / writer exists.
- *
- * Not every entry is live yet — see {@link WRITER_PENDING_FORMATS}.
- */
+/** Chapter support of each format. */
 export const CHAPTER_SUPPORT_BY_FORMAT: Readonly<Record<AudioFormat, ChapterSupport>> = {
   mp3: ID3V2,
   wav: ID3V2,
@@ -52,19 +48,10 @@ export const CHAPTER_SUPPORT_BY_FORMAT: Readonly<Record<AudioFormat, ChapterSupp
 };
 
 /**
- * Formats whose chapter reader / writer has not landed yet.
- *
- * They report "unsupported" until then, so callers never announce a
- * successful chapter write that changed nothing. Remove a format here in the
- * same change that adds its writer.
- */
-export const WRITER_PENDING_FORMATS: ReadonlySet<AudioFormat> = new Set(["mp4", "m4a"]);
-
-/**
  * Report whether a format can carry chapters and what survives a write.
  *
  * @param format - Format to look up.
  * @returns The chapter support of `format`.
  */
 export const getChapterSupport = (format: AudioFormat): ChapterSupport =>
-  WRITER_PENDING_FORMATS.has(format) ? UNSUPPORTED : CHAPTER_SUPPORT_BY_FORMAT[format];
+  CHAPTER_SUPPORT_BY_FORMAT[format];

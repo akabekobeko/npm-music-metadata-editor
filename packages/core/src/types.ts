@@ -277,6 +277,15 @@ export type WriteOptions = {
    * present, the existing lyrics are replaced wholesale.
    */
   lyrics?: LyricsInfo;
+  /**
+   * Allow replacing chapters when the file already carries chapter pictures
+   * that this library cannot write back (MP4 QuickTime picture track). The
+   * pictures are removed. Defaults to `false`: the write is rejected instead
+   * with an `MmeError` (`chapter-pictures-present`) and nothing is written.
+   *
+   * Only consulted when `chapters` is supplied, and only for MP4.
+   */
+  overwriteChapterPictures?: boolean;
   /** Override format detection (write as the given format). */
   format?: AudioFormat;
 };
@@ -419,4 +428,10 @@ export type SaveTrackOptions = {
    * the rebuilt bytes are returned to the caller instead of being written.
    */
   outputPath?: string;
+  /**
+   * Allow replacing chapters when the file already carries chapter pictures
+   * that this library cannot write back. See
+   * {@link WriteOptions.overwriteChapterPictures}.
+   */
+  overwriteChapterPictures?: boolean;
 };

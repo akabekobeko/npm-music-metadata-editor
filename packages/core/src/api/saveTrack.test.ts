@@ -67,6 +67,18 @@ it("forwards pictures / chapters / lyrics into WriteOptions", async () => {
   expect(receivedOptions?.lyrics?.unsynchronized).toBe("la la la");
 });
 
+it("forwards overwriteChapterPictures only when it is given", async () => {
+  const source = new Uint8Array([0x49, 0x44, 0x33]);
+  await saveTrack(trackOf(), { source });
+  expect(receivedOptions).not.toHaveProperty("overwriteChapterPictures");
+
+  await saveTrack(trackOf(), { source, overwriteChapterPictures: true });
+  expect(receivedOptions?.overwriteChapterPictures).toBe(true);
+
+  await saveTrack(trackOf(), { source, overwriteChapterPictures: false });
+  expect(receivedOptions?.overwriteChapterPictures).toBe(false);
+});
+
 it("overwrites the source file in place when source is a string and no outputPath is given", async () => {
   const result = await saveTrack(trackOf(), { source: sourcePath });
   expect(result).toBeUndefined();

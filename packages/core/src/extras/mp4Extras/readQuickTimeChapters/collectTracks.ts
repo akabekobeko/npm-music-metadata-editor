@@ -1,7 +1,7 @@
 import { Buffer } from "node:buffer";
 import { findAtom } from "../../../formats/mp4/atom/findAtom.js";
+import { listBoxes } from "../../../formats/mp4/atom/listBoxes.js";
 import type { Atom } from "../../../formats/mp4/atom/types.js";
-import { BOX_HEADER_SIZE, LARGE_BOX_HEADER_SIZE } from "../../../formats/mp4/constants.js";
 import type { Mp4Track } from "./types.js";
 
 /**
@@ -105,8 +105,8 @@ const readType = ({ view, atom, fieldOffset }: ReadTypeArgs): string | undefined
  * Read the track IDs of the first `chap` box inside a `tref` atom.
  *
  * `tref` is not parsed as a container by `parseAtomTree`, so its child boxes
- * are walked here, extended-size (`largesize`) boxes included. A malformed
- * child ends the walk instead of failing.
+ * are listed with `listBoxes`, extended-size (`largesize`) boxes included. A
+ * malformed child ends the walk instead of failing.
  *
  * @param view - Buffer view over the whole source.
  * @param tref - The `tref` atom, when present.
@@ -117,67 +117,18 @@ const readChapterTrackIds = (view: Buffer, tref: Atom | undefined): number[] => 
     return [];
   }
 
-  const end = tref.payloadOffset + tref.payloadSize;
-  let pos = tref.payloadOffset;
-  while (pos + BOX_HEADER_SIZE <= end) {
-    const box = readBoxSize({ view, pos, end });
-    if (box === undefined) {
-      break;
-    }
-
-    if (view.toString("latin1", pos + 4, pos + 8) === "chap") {
-      const idsOffset = pos + box.headerSize;
-      const count = Math.min(Math.floor((box.size - box.headerSize) / 4), MAX_CHAPTER_TRACK_REFS);
-      return Array.from({ length: count }, (_, index) => view.readUInt32BE(idsOffset + index * 4));
-    }
-
-    pos += box.size;
+  const { boxes } = listBoxes({
+    source: view,
+    start: tref.payloadOffset,
+    end: tref.payloadOffset + tref.payloadSize,
+  });
+  const chap = boxes.find((box) => box.type === "chap");
+  if (chap === undefined) {
+    return [];
   }
 
-  return [];
-};
-
-/** Arguments for {@link readBoxSize}. */
-type ReadBoxSizeArgs = {
-  /** Buffer view over the whole source. */
-  view: Buffer;
-  /** Offset of the box header; at least 8 bytes lie before `end`. */
-  pos: number;
-  /** End of the enclosing payload. */
-  end: number;
-};
-
-/**
- * Read the size of a box and of its header, following the same three forms as
- * `parseAtomTree`: a 32-bit size, `1` for a 64-bit `largesize` after the type,
- * and `0` for a box that runs to the end of its parent.
- *
- * @returns The sizes, or `undefined` when the box is shorter than its header
- *   or runs past `end`.
- */
-const readBoxSize = ({
-  view,
-  pos,
-  end,
-}: ReadBoxSizeArgs): { size: number; headerSize: number } | undefined => {
-  const declared = view.readUInt32BE(pos);
-  if (declared === 0) {
-    return { size: end - pos, headerSize: BOX_HEADER_SIZE };
-  }
-
-  if (declared !== 1) {
-    return declared < BOX_HEADER_SIZE || declared > end - pos
-      ? undefined
-      : { size: declared, headerSize: BOX_HEADER_SIZE };
-  }
-
-  if (pos + LARGE_BOX_HEADER_SIZE > end) {
-    return undefined;
-  }
-
-  // Compared in bigint: a 64-bit size may not fit a number, `end - pos` does.
-  const large = view.readBigUInt64BE(pos + BOX_HEADER_SIZE);
-  return large < BigInt(LARGE_BOX_HEADER_SIZE) || large > BigInt(end - pos)
-    ? undefined
-    : { size: Number(large), headerSize: LARGE_BOX_HEADER_SIZE };
+  const count = Math.min(Math.floor(chap.payloadSize / 4), MAX_CHAPTER_TRACK_REFS);
+  return Array.from({ length: count }, (_, index) =>
+    view.readUInt32BE(chap.payloadOffset + index * 4),
+  );
 };

@@ -153,3 +153,83 @@ it.each([
   expect(reloaded.tag.rating).toBeCloseTo(0.7, 1);
   expect(reloaded.tag.title).toBe(original.tag.title);
 });
+
+it("saves a tag edit to an mp4 with chapter pictures without touching its chapters", async () => {
+  const bytes = await readFile(fixturePath("mp4/chapters-quicktime-pictures.m4a"));
+  const original = await loadTrack(bytes);
+  expect(original.chapters).toHaveLength(3);
+  expect(original.warnings.map((warning) => warning.code)).toEqual(["mp4-chapter-pictures"]);
+
+  // The loaded track hands its chapters back; they are unchanged, so nothing is rewritten.
+  const rebuilt = await saveTrack(
+    { ...original, tag: { ...original.tag, title: "Roundtrip pictures" } },
+    { source: bytes },
+  );
+  if (rebuilt === undefined) {
+    expect.fail("expected rebuilt bytes for buffer source");
+  }
+
+  const reloaded = await loadTrack(rebuilt);
+  expect(reloaded.tag.title).toBe("Roundtrip pictures");
+  expect(reloaded.chapters).toEqual(original.chapters);
+  expect(reloaded.warnings.map((warning) => warning.code)).toEqual(["mp4-chapter-pictures"]);
+});
+
+it("rejects edited chapters for an mp4 with chapter pictures until overwriting is allowed", async () => {
+  const bytes = await readFile(fixturePath("mp4/chapters-quicktime-pictures.m4a"));
+  const original = await loadTrack(bytes);
+  const edited = {
+    ...original,
+    chapters: original.chapters.map((chapter) => ({
+      ...chapter,
+      title: `${chapter.title} (edited)`,
+    })),
+  };
+  await expect(saveTrack(edited, { source: bytes })).rejects.toMatchObject({
+    name: "MmeError",
+    code: "chapter-pictures-present",
+  });
+
+  const rebuilt = await saveTrack(edited, { source: bytes, overwriteChapterPictures: true });
+  if (rebuilt === undefined) {
+    expect.fail("expected rebuilt bytes for buffer source");
+  }
+
+  const reloaded = await loadTrack(rebuilt);
+  expect(reloaded.chapters.map((chapter) => chapter.title)).toEqual(
+    edited.chapters.map((chapter) => chapter.title),
+  );
+  expect(reloaded.warnings).toEqual([]);
+});
+
+it("ignores overwriteChapterPictures for formats other than mp4", async () => {
+  const bytes = await readFile(fixturePath("flac/basic.flac"));
+  const original = await loadTrack(bytes);
+  const edited = {
+    ...original,
+    chapters: [{ id: "chp1", startMs: 0, endMs: 1_000, title: "Intro" }],
+  };
+  const plain = await saveTrack(edited, { source: bytes });
+  const allowed = await saveTrack(edited, { source: bytes, overwriteChapterPictures: true });
+  expect(allowed).toEqual(plain);
+});
+
+it("loadTrack → saveTrack → loadTrack round-trips chapters (mp4, m4b)", async () => {
+  for (const name of ["mp4/basic.m4a", "mp4/chapters-both.m4b"]) {
+    const bytes = await readFile(fixturePath(name));
+    const original = await loadTrack(bytes);
+    const chapters = [
+      { id: "chp1", startMs: 0, endMs: 2_000, title: "Intro" },
+      { id: "chp2", startMs: 2_000, endMs: 9_000, title: "本編" },
+    ];
+    const rebuilt = await saveTrack({ ...original, chapters }, { source: bytes });
+    if (rebuilt === undefined) {
+      expect.fail("expected rebuilt bytes for buffer source");
+    }
+
+    const reloaded = await loadTrack(rebuilt);
+    expect(reloaded.chapters).toEqual(chapters);
+    expect(reloaded.audioFormat).toBe(original.audioFormat);
+    expect(reloaded.warnings).toEqual([]);
+  }
+});
