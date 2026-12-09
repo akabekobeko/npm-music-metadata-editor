@@ -100,3 +100,38 @@ it("stops iterating after isCancelled flips before the next row", async () => {
   expect(summary.results).toHaveLength(1);
   expect(summary.cancelled).toBe(true);
 });
+
+it("omits chapters for a row whose chapters match its origin", async () => {
+  const chapters = [{ id: "chp1", startMs: 0, endMs: 1000, title: "Intro" }];
+  const origin: Track = { ...makeTrack(), chapters };
+  // Same content under a new array: equality is structural, not by reference.
+  const track: Track = { ...origin, tag: { title: "Renamed" }, chapters: [...chapters] };
+  await saveDirtyRows({
+    rows: [{ filePath: "/a.m4a", track, origin, dirty: true }],
+    onProgress: () => {},
+  });
+
+  expect(saveMock).toHaveBeenCalledWith(
+    expect.not.objectContaining({ chapters: expect.anything() }),
+  );
+  expect(saveMock).toHaveBeenCalledWith(expect.objectContaining({ tag: { title: "Renamed" } }));
+});
+
+it("sends chapters for a row whose chapters differ from its origin", async () => {
+  const origin: Track = {
+    ...makeTrack(),
+    chapters: [{ id: "chp1", startMs: 0, endMs: 1000, title: "Intro" }],
+  };
+  const edited = [{ id: "chp1", startMs: 0, endMs: 1000, title: "Opening" }];
+  await saveDirtyRows({
+    rows: [
+      { filePath: "/a.m4a", track: { ...origin, chapters: edited }, origin, dirty: true },
+      { filePath: "/b.m4a", track: { ...origin, chapters: [] }, origin, dirty: true },
+    ],
+    onProgress: () => {},
+  });
+
+  expect(saveMock).toHaveBeenNthCalledWith(1, expect.objectContaining({ chapters: edited }));
+  // Removing every chapter is a change too: an empty list must still be sent.
+  expect(saveMock).toHaveBeenNthCalledWith(2, expect.objectContaining({ chapters: [] }));
+});

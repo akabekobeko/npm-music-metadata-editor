@@ -1,3 +1,4 @@
+import { areChaptersEqual } from "../edit/areChaptersEqual.js";
 import type { TrackRow } from "../tracks/types.js";
 import type { SaveProgress, SaveResult, SaveSummary } from "./types.js";
 
@@ -55,8 +56,11 @@ export const saveDirtyRows = async ({
 /**
  * Issue a single `mme:track:save` IPC call for one row.
  *
- * `pictures` / `chapters` / `lyrics` are forwarded only when present so the
- * Main handler can apply the `omit-to-preserve` semantics on `WriteOptions`.
+ * `lyrics` is forwarded only when present, and `chapters` only when the row's
+ * chapters differ from its origin, so the Main handler can apply the
+ * `omit-to-preserve` semantics on `WriteOptions`. Sending unchanged chapters
+ * would make core rewrite them, which loses what it cannot write back and is
+ * rejected outright for a file carrying chapter pictures.
  *
  * @param row - Row to persist.
  * @returns A {@link SaveResult} carrying either `error` or no error.
@@ -66,7 +70,9 @@ const saveOne = async (row: TrackRow): Promise<SaveResult> => {
     filePath: row.filePath,
     tag: row.track.tag,
     pictures: row.track.pictures,
-    chapters: row.track.chapters,
+    ...(areChaptersEqual(row.track.chapters, row.origin.chapters)
+      ? {}
+      : { chapters: row.track.chapters }),
     ...(row.track.lyrics !== undefined ? { lyrics: row.track.lyrics } : {}),
   });
   return response.ok

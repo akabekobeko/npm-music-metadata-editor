@@ -66,3 +66,37 @@ it("treats undefined lyrics and an empty LyricsInfo as equal", () => {
   const track: Track = { ...origin, lyrics: {} };
   expect(isTrackDirty(track, origin)).toBe(false);
 });
+
+it("returns true when a chapter is added, removed or changed", () => {
+  const chapter = { id: "chp1", startMs: 0, endMs: 1000, title: "Intro" };
+  const origin: Track = { ...baseTrack(), chapters: [chapter] };
+  expect(isTrackDirty({ ...origin, chapters: [] }, origin)).toBe(true);
+  expect(isTrackDirty({ ...origin, chapters: [chapter, { ...chapter, id: "chp2" }] }, origin)).toBe(
+    true,
+  );
+  expect(isTrackDirty({ ...origin, chapters: [{ ...chapter, title: "Opening" }] }, origin)).toBe(
+    true,
+  );
+});
+
+it("returns true when only a nested chapter differs", () => {
+  const nested = (title: string): Track["chapters"] => [
+    {
+      id: "toc",
+      startMs: 0,
+      endMs: 1000,
+      subChapters: [{ id: "chp1", startMs: 0, endMs: 1000, title }],
+    },
+  ];
+  const origin: Track = { ...baseTrack(), chapters: nested("Intro") };
+  expect(isTrackDirty({ ...origin, chapters: nested("Opening") }, origin)).toBe(true);
+});
+
+it("returns false when the chapters are rebuilt with the same content", () => {
+  const origin: Track = {
+    ...baseTrack(),
+    chapters: [{ id: "chp1", startMs: 0, endMs: 1000, title: "Intro" }],
+  };
+  const track: Track = { ...origin, chapters: origin.chapters.map((chapter) => ({ ...chapter })) };
+  expect(isTrackDirty(track, origin)).toBe(false);
+});

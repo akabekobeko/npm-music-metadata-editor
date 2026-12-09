@@ -23,3 +23,13 @@ it("restores `track` to the origin snapshot and clears dirty", () => {
   expect(reverted.track).toBe(row.origin);
   expect(reverted.dirty).toBe(false);
 });
+
+it("restores the chapters of the origin snapshot", () => {
+  const row = buildRow();
+  const origin: Track = {
+    ...row.origin,
+    chapters: [{ id: "chp1", startMs: 0, endMs: 1000, title: "Intro" }],
+  };
+  const edited: TrackRow = { ...row, origin, track: { ...origin, chapters: [] } };
+  expect(revertRow(edited).track.chapters).toBe(origin.chapters);
+});

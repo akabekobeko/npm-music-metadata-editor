@@ -1,4 +1,5 @@
 import type { LyricsInfo, PictureInfo, TagData, Track } from "@mme/ipc";
+import { areChaptersEqual } from "./areChaptersEqual.js";
 
 /**
  * Compare every key present in either tag object.
@@ -116,9 +117,8 @@ const areLyricsEqual = (a: LyricsInfo | undefined, b: LyricsInfo | undefined): b
 /**
  * Decide whether a track's editable surface differs from its origin snapshot.
  *
- * Compares the editable subset of {@link Track}: `tag`, `pictures`, and
- * `lyrics`. Chapters are not part of the comparison because the dialog UI
- * does not let the user mutate them.
+ * Compares the editable subset of {@link Track}: `tag`, `pictures`, `lyrics`
+ * and `chapters`.
  *
  * @param track - Latest in-memory track (post-edit).
  * @param origin - Snapshot returned by core at load time.
@@ -133,5 +133,9 @@ export const isTrackDirty = (track: Track, origin: Track): boolean => {
     return true;
   }
 
-  return !areLyricsEqual(track.lyrics, origin.lyrics);
+  if (!areLyricsEqual(track.lyrics, origin.lyrics)) {
+    return true;
+  }
+
+  return !areChaptersEqual(track.chapters, origin.chapters);
 };
