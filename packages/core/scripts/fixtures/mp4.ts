@@ -42,10 +42,13 @@ const buildFtyp = (majorBrand: string): Buffer => {
 /**
  * Build the contents of the `mvhd` atom (movie header).
  *
- * Uses version 0 with placeholder timescale / duration values so the file
- * parses cleanly — the audio data inside mdat is dummy bytes anyway.
+ * Uses version 0 with a timescale of 600. The audio data inside mdat is dummy
+ * bytes, so the duration is whatever the fixture wants to claim.
+ *
+ * @param durationMs - Movie duration in milliseconds (0 leaves it unknown).
+ * @param nextTrackId - Value of `next_track_ID`.
  */
-const buildMvhd = (): Buffer => {
+const buildMvhd = (durationMs = 0, nextTrackId = 2): Buffer => {
   const payload = Buffer.alloc(100);
   // version + flags
   payload.writeUInt32BE(0, 0);
@@ -54,8 +57,8 @@ const buildMvhd = (): Buffer => {
   payload.writeUInt32BE(0, 8);
   // timescale = 600
   payload.writeUInt32BE(600, 12);
-  // duration = 0
-  payload.writeUInt32BE(0, 16);
+  // duration, in timescale ticks
+  payload.writeUInt32BE((durationMs * 600) / 1000, 16);
   // rate = 1.0 (16.16 fixed)
   payload.writeUInt32BE(0x00010000, 20);
   // volume = 1.0 (8.8 fixed)
@@ -69,21 +72,25 @@ const buildMvhd = (): Buffer => {
   pos += 4 * 3;
   payload.writeUInt32BE(0x40000000, pos);
   // pre_defined (24 bytes) zero
-  // next_track_ID = 2
-  payload.writeUInt32BE(2, 96);
+  // next_track_ID
+  payload.writeUInt32BE(nextTrackId, 96);
   return atom("mvhd", payload);
 };
 
-/** Build a stub `tkhd` (track header) — version 0, 92 bytes including header. */
-const buildTkhd = (): Buffer => {
+/**
+ * Build a stub `tkhd` (track header) — version 0, 92 bytes including header.
+ *
+ * @param trackId - Value of `track_ID`.
+ */
+const buildTkhd = (trackId = 1): Buffer => {
   const payload = Buffer.alloc(84);
   // version + flags = 0x000007 (track_enabled | in_movie | in_preview)
   payload.writeUInt32BE(0x00000007, 0);
   // creation_time + modification_time
   payload.writeUInt32BE(0, 4);
   payload.writeUInt32BE(0, 8);
-  // track_ID = 1
-  payload.writeUInt32BE(1, 12);
+  // track_ID
+  payload.writeUInt32BE(trackId, 12);
   // reserved
   payload.writeUInt32BE(0, 16);
   // duration = 0
@@ -103,27 +110,37 @@ const buildTkhd = (): Buffer => {
   return atom("tkhd", payload);
 };
 
-/** Build a stub `mdhd` (media header) — version 0. */
-const buildMdhd = (): Buffer => {
+/**
+ * Build a stub `mdhd` (media header) — version 0.
+ *
+ * @param timescale - Ticks per second.
+ * @param duration - Media duration in ticks.
+ */
+const buildMdhd = (timescale = 44100, duration = 0): Buffer => {
   const payload = Buffer.alloc(24);
   payload.writeUInt32BE(0, 0); // version + flags
   payload.writeUInt32BE(0, 4); // creation_time
   payload.writeUInt32BE(0, 8); // modification_time
-  payload.writeUInt32BE(44100, 12); // timescale
-  payload.writeUInt32BE(0, 16); // duration
+  payload.writeUInt32BE(timescale, 12);
+  payload.writeUInt32BE(duration, 16);
   // language = "und" packed into 15 bits + reserved
   payload.writeUInt16BE(0x55c4, 20);
   // pre_defined = 0
   return atom("mdhd", payload);
 };
 
-/** Build the soun handler `hdlr` atom (track-level). */
-const buildSounHdlr = (): Buffer => {
-  const name = Buffer.from("SoundHandler\0", "latin1");
+/**
+ * Build a track-level `hdlr` atom.
+ *
+ * @param handlerType - 4-character handler type (`soun`, `text`, `vide`).
+ * @param handlerName - Human-readable name, without the terminating NUL.
+ */
+const buildHdlr = (handlerType = "soun", handlerName = "SoundHandler"): Buffer => {
+  const name = Buffer.from(`${handlerName}\0`, "latin1");
   const payload = Buffer.alloc(24 + name.length);
   payload.writeUInt32BE(0, 0); // version + flags
   payload.writeUInt32BE(0, 4); // pre_defined
-  payload.write("soun", 8, 4, "latin1");
+  payload.write(handlerType, 8, 4, "latin1");
   // 12 bytes reserved
   name.copy(payload, 24);
   return atom("hdlr", payload);
@@ -192,75 +209,338 @@ const buildStsz = (): Buffer => {
 };
 
 /**
- * Build an `stco` atom carrying a single chunk offset that the caller will
- * later patch in to point at the start of the mdat audio payload.
+ * Build a chunk offset table: `stco` (32-bit) or `co64` (64-bit).
+ *
+ * @param offsets - Absolute file offset of each chunk.
+ * @param wide - `true` to write `co64`.
  */
-const buildStcoPlaceholder = (): Buffer => {
-  const payload = Buffer.alloc(8 + 4);
-  // version+flags = 0
-  payload.writeUInt32BE(0, 0);
-  // entry_count = 1
-  payload.writeUInt32BE(1, 4);
-  // chunk_offset placeholder (filled in once we know where mdat sits)
-  payload.writeUInt32BE(0, 8);
-  return atom("stco", payload);
+const buildChunkOffsets = (offsets: readonly number[], wide = false): Buffer => {
+  const width = wide ? 8 : 4;
+  const payload = Buffer.alloc(8 + offsets.length * width);
+  payload.writeUInt32BE(0, 0); // version + flags
+  payload.writeUInt32BE(offsets.length, 4); // entry_count
+  offsets.forEach((offset, index) => {
+    if (wide) {
+      payload.writeBigUInt64BE(BigInt(offset), 8 + index * width);
+    } else {
+      payload.writeUInt32BE(offset, 8 + index * width);
+    }
+  });
+
+  return atom(wide ? "co64" : "stco", payload);
 };
 
-/** Build the `udta/meta/ilst` block carrying the requested iTunes metadata. */
-const buildUdtaMeta = (atoms: readonly ItunesAtom[]): Buffer => {
+/** One chapter of a fixture. */
+type ChapterSpec = {
+  /** Start time in milliseconds. */
+  startMs: number;
+  /** Title (UTF-8). */
+  title: string;
+};
+
+/** Nero chapters (`moov.udta.chpl`) of a fixture. */
+type NeroSpec = {
+  /** `chpl` version: 1 adds four unknown bytes before the chapter count. */
+  version: 0 | 1;
+  /** Chapters in file order. */
+  chapters: readonly ChapterSpec[];
+};
+
+/** QuickTime chapters (chapter text track) of a fixture. */
+type QuickTimeSpec = {
+  /** Chapters in file order. The first one should start at 0: the format cannot say otherwise. */
+  chapters: readonly ChapterSpec[];
+  /** Write the text track's chunk offsets as `co64`. */
+  wideOffsets?: boolean;
+  /** Append the `encd` atom (UTF-8 marker) to every text sample. */
+  withEncd?: boolean;
+  /** Add a chapter picture track (`jpeg` samples) next to the text track. */
+  withPictures?: boolean;
+  /** Put the text track before the audio track that references it. */
+  titleTrackFirst?: boolean;
+  /** Make `stts` declare far more entries than it holds. */
+  brokenStts?: boolean;
+};
+
+/** `track_ID` of the audio track. */
+const AUDIO_TRACK_ID = 1;
+/** `track_ID` of the chapter text track. */
+const TEXT_TRACK_ID = 2;
+/** `track_ID` of the chapter picture track. */
+const PICTURE_TRACK_ID = 3;
+/** Timescale of the chapter tracks: one tick per millisecond. */
+const CHAPTER_TIMESCALE = 1000;
+
+/** `encd` atom that follows a text sample's title to mark it as UTF-8. */
+const ENCD: Buffer = Buffer.from("0000000c656e636400000100", "hex");
+
+/** Bytes standing in for one chapter picture (SOI + EOI markers; never decoded). */
+const PICTURE_SAMPLE: Buffer = Buffer.from("ffd8ffd9", "hex");
+
+/**
+ * Build the `chpl` atom: version + flags, four unknown bytes when the version
+ * is not 0, a one-byte count, then `u64 start (100 ns) + u8 length + title`.
+ */
+const buildChpl = ({ version, chapters }: NeroSpec): Buffer => {
+  const head = Buffer.alloc(version === 0 ? 5 : 9);
+  head.writeUInt8(version, 0);
+  head.writeUInt8(chapters.length, head.length - 1);
+  const entries = chapters.map(({ startMs, title }) => {
+    const text = Buffer.from(title, "utf8");
+    const entry = Buffer.alloc(9 + text.length);
+    entry.writeBigUInt64BE(BigInt(startMs) * 10_000n, 0);
+    entry.writeUInt8(text.length, 8);
+    text.copy(entry, 9);
+    return entry;
+  });
+  return atom("chpl", join_(head, ...entries));
+};
+
+/**
+ * Build one text sample per chapter: a u16 byte length, the UTF-8 title and,
+ * optionally, the `encd` atom.
+ */
+const buildTextSamples = ({ chapters, withEncd }: QuickTimeSpec): Buffer[] =>
+  chapters.map(({ title }) => {
+    const text = Buffer.from(title, "utf8");
+    const length = Buffer.alloc(2);
+    length.writeUInt16BE(text.length, 0);
+    return join_(length, text, withEncd === true ? ENCD : Buffer.alloc(0));
+  });
+
+/**
+ * Length of each chapter in milliseconds: up to the next chapter, the last
+ * one up to the end of the movie.
+ */
+const chapterDurations = (chapters: readonly ChapterSpec[], durationMs: number): number[] =>
+  chapters.map((chapter, index) => (chapters[index + 1]?.startMs ?? durationMs) - chapter.startMs);
+
+/**
+ * Build a sample table whose samples all sit in one chunk.
+ *
+ * `brokenStts` rewrites the `stts` entry count to a value its payload cannot
+ * hold, which readers must reject.
+ */
+const buildChapterStbl = (args: {
+  sampleEntry: Buffer;
+  durations: readonly number[];
+  sizes: readonly number[];
+  chunkOffset: number;
+  wideOffsets?: boolean;
+  brokenStts?: boolean;
+}): Buffer => {
+  const stsd = Buffer.alloc(8 + args.sampleEntry.length);
+  stsd.writeUInt32BE(1, 4); // entry_count
+  args.sampleEntry.copy(stsd, 8);
+
+  const stts = Buffer.alloc(8 + args.durations.length * 8);
+  stts.writeUInt32BE(args.brokenStts === true ? 0x00ffffff : args.durations.length, 4);
+  args.durations.forEach((duration, index) => {
+    stts.writeUInt32BE(1, 8 + index * 8); // sample_count
+    stts.writeUInt32BE(duration, 12 + index * 8); // sample_delta
+  });
+
+  const stsc = Buffer.alloc(8 + 12);
+  stsc.writeUInt32BE(1, 4); // entry_count
+  stsc.writeUInt32BE(1, 8); // first_chunk
+  stsc.writeUInt32BE(args.sizes.length, 12); // samples_per_chunk
+  stsc.writeUInt32BE(1, 16); // sample_description_index
+
+  const stsz = Buffer.alloc(12 + args.sizes.length * 4);
+  stsz.writeUInt32BE(args.sizes.length, 8); // sample_count (sample_size = 0: sizes follow)
+  args.sizes.forEach((size, index) => {
+    stsz.writeUInt32BE(size, 12 + index * 4);
+  });
+
+  return atom(
+    "stbl",
+    join_(
+      atom("stsd", stsd),
+      atom("stts", stts),
+      atom("stsc", stsc),
+      atom("stsz", stsz),
+      buildChunkOffsets([args.chunkOffset], args.wideOffsets),
+    ),
+  );
+};
+
+/**
+ * Build a sample entry: 6 reserved bytes, `data_reference_index = 1`, then
+ * `bodySize` zero bytes standing in for the format-specific description.
+ */
+const buildSampleEntry = (type: string, bodySize: number): Buffer => {
+  const payload = Buffer.alloc(8 + bodySize);
+  payload.writeUInt16BE(1, 6);
+  return atom(type, payload);
+};
+
+/** Build the chapter text track (handler `text`, sample entry `text`). */
+const buildTextTrak = (args: {
+  spec: QuickTimeSpec;
+  durations: readonly number[];
+  sizes: readonly number[];
+  chunkOffset: number;
+}): Buffer => {
+  const total = args.durations.reduce((sum, duration) => sum + duration, 0);
+  const gmhd = atom("gmhd", join_(atom("gmin", Buffer.alloc(16)), atom("text", Buffer.alloc(36))));
+  const stbl = buildChapterStbl({
+    sampleEntry: buildSampleEntry("text", 51),
+    durations: args.durations,
+    sizes: args.sizes,
+    chunkOffset: args.chunkOffset,
+    wideOffsets: args.spec.wideOffsets,
+    brokenStts: args.spec.brokenStts,
+  });
+  const mdia = atom(
+    "mdia",
+    join_(
+      buildMdhd(CHAPTER_TIMESCALE, total),
+      buildHdlr("text", "ChapterHandler"),
+      atom("minf", join_(gmhd, buildDinf(), stbl)),
+    ),
+  );
+  return atom("trak", join_(buildTkhd(TEXT_TRACK_ID), mdia));
+};
+
+/** Build the chapter picture track (handler `vide`, sample entry `jpeg`). */
+const buildPictureTrak = (args: { durations: readonly number[]; chunkOffset: number }): Buffer => {
+  const total = args.durations.reduce((sum, duration) => sum + duration, 0);
+  const stbl = buildChapterStbl({
+    sampleEntry: buildSampleEntry("jpeg", 70),
+    durations: args.durations,
+    sizes: args.durations.map(() => PICTURE_SAMPLE.length),
+    chunkOffset: args.chunkOffset,
+  });
+  const mdia = atom(
+    "mdia",
+    join_(
+      buildMdhd(CHAPTER_TIMESCALE, total),
+      buildHdlr("vide", "VideoHandler"),
+      atom(
+        "minf",
+        join_(atom("vmhd", Buffer.from([0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0])), buildDinf(), stbl),
+      ),
+    ),
+  );
+  return atom("trak", join_(buildTkhd(PICTURE_TRACK_ID), mdia));
+};
+
+/**
+ * Build the `udta` block: `meta/ilst` carrying the requested iTunes metadata,
+ * followed by `chpl` when the fixture has Nero chapters.
+ */
+const buildUdta = (atoms: readonly ItunesAtom[], nero?: NeroSpec): Buffer => {
   const ilstPayload = writeIlst(atoms);
   const ilst = atom("ilst", ilstPayload);
   const hdlr = atom("hdlr", ITUNES_HDLR_PAYLOAD);
   const versionFlags = Buffer.alloc(4);
   const meta = atom("meta", join_(versionFlags, hdlr, ilst));
-  return atom("udta", meta);
+  return atom("udta", nero === undefined ? meta : join_(meta, buildChpl(nero)));
+};
+
+/** Everything that decides the bytes of one fixture. */
+type FixtureArgs = {
+  /** Major brand written to `ftyp`. */
+  brand: string;
+  /** iTunes metadata atoms for `ilst`. */
+  itunes: readonly ItunesAtom[];
+  /** Dummy audio payload; four zero bytes when omitted. */
+  audioBytes?: Uint8Array;
+  /** Movie duration in milliseconds (0 or omitted leaves it unknown). */
+  durationMs?: number;
+  /** Nero chapters to embed. */
+  nero?: NeroSpec;
+  /** QuickTime chapters to embed. */
+  quickTime?: QuickTimeSpec;
+  /** Put `moov` after `mdat` instead of before it. */
+  moovLast?: boolean;
 };
 
 /**
- * Build the entire `moov` atom (mvhd + trak + udta) plus the mdat payload.
+ * Build the bytes of one fixture.
  *
- * Returns the bytes ready to be concatenated with `ftyp` to form a complete
- * fixture file. The caller passes in the iTunes atoms to embed and the
- * desired audio payload bytes.
- *
- * Patches the `stco` placeholder so the chunk offset points at the first
- * byte of the mdat payload (i.e. just past the mdat box header).
+ * The file is `ftyp + moov + mdat` (or `ftyp + mdat + moov` with `moovLast`).
+ * `mdat` holds the audio bytes, then the chapter text samples, then the
+ * chapter picture samples. Chunk offsets are absolute, and the size of `moov`
+ * does not depend on their values, so `moov` is built once to learn its size
+ * and once more with the real offsets.
  */
-const buildMoovAndMdat = (args: {
-  ftypSize: number;
-  itunes: readonly ItunesAtom[];
-  audioBytes: Uint8Array;
-}): Buffer => {
-  const stbl = atom(
-    "stbl",
-    join_(buildStsd(), buildStts(), buildStsc(), buildStsz(), buildStcoPlaceholder()),
-  );
-  const minf = atom("minf", join_(buildSmhd(), buildDinf(), stbl));
-  const mdia = atom("mdia", join_(buildMdhd(), buildSounHdlr(), minf));
-  const trak = atom("trak", join_(buildTkhd(), mdia));
-  const udta = buildUdtaMeta(args.itunes);
-  const moov = atom("moov", join_(buildMvhd(), trak, udta));
-  const mdat = atom("mdat", Buffer.from(args.audioBytes));
+const buildFixture = (args: FixtureArgs): Uint8Array => {
+  const ftyp = buildFtyp(args.brand);
+  const audioBytes = Buffer.from(args.audioBytes ?? new Uint8Array([0x00, 0x00, 0x00, 0x00]));
+  const durationMs = args.durationMs ?? 0;
+  const quickTime = args.quickTime;
+  const textSamples = quickTime === undefined ? [] : buildTextSamples(quickTime);
+  const durations = quickTime === undefined ? [] : chapterDurations(quickTime.chapters, durationMs);
+  const withPictures = quickTime?.withPictures === true;
+  const pictureSamples = withPictures ? durations.map(() => PICTURE_SAMPLE) : [];
+  const mdat = atom("mdat", join_(audioBytes, ...textSamples, ...pictureSamples));
 
-  // Patch the stco entry to point at the first byte of mdat's payload.
-  // File layout: ftyp + moov + mdat. stco lives inside moov; we therefore
-  // need to locate it inside `moov` and write the absolute file offset.
-  const moovOffset = args.ftypSize;
-  const mdatOffset = moovOffset + moov.length;
-  const audioOffset = mdatOffset + 8; // skip mdat header
+  /** Build `moov` for an `mdat` payload that starts at `mdatPayloadOffset`. */
+  const buildMoov = (mdatPayloadOffset: number): Buffer => {
+    const textOffset = mdatPayloadOffset + audioBytes.length;
+    const pictureOffset = textOffset + textSamples.reduce((sum, sample) => sum + sample.length, 0);
 
-  // Find the stco atom inside the rebuilt moov by scanning for the type.
-  const stcoIndex = moov.indexOf("stco", 0, "latin1");
-  if (stcoIndex < 0) {
-    throw new Error("fixture: stco atom missing from moov");
-  }
+    const stbl = atom(
+      "stbl",
+      join_(
+        buildStsd(),
+        buildStts(),
+        buildStsc(),
+        buildStsz(),
+        buildChunkOffsets([mdatPayloadOffset]),
+      ),
+    );
+    const minf = atom("minf", join_(buildSmhd(), buildDinf(), stbl));
+    const mdia = atom("mdia", join_(buildMdhd(), buildHdlr(), minf));
+    const chapterTrackIds = [TEXT_TRACK_ID, ...(withPictures ? [PICTURE_TRACK_ID] : [])];
+    const tref =
+      quickTime === undefined
+        ? Buffer.alloc(0)
+        : atom(
+            "tref",
+            atom(
+              "chap",
+              join_(
+                ...chapterTrackIds.map((id) => {
+                  const bytes = Buffer.alloc(4);
+                  bytes.writeUInt32BE(id, 0);
+                  return bytes;
+                }),
+              ),
+            ),
+          );
+    const audioTrak = atom("trak", join_(buildTkhd(AUDIO_TRACK_ID), tref, mdia));
 
-  // The stco header sits 4 bytes before its type, and entries start 8 bytes
-  // past the header (size+type) plus 8 bytes of (version+flags+entry_count).
-  const entriesStart = stcoIndex - 4 + 8 + 8;
-  moov.writeUInt32BE(audioOffset, entriesStart);
+    const textTrak =
+      quickTime === undefined
+        ? Buffer.alloc(0)
+        : buildTextTrak({
+            spec: quickTime,
+            durations,
+            sizes: textSamples.map((sample) => sample.length),
+            chunkOffset: textOffset,
+          });
+    const pictureTrak = withPictures
+      ? buildPictureTrak({ durations, chunkOffset: pictureOffset })
+      : Buffer.alloc(0);
+    const traks =
+      quickTime?.titleTrackFirst === true
+        ? [textTrak, audioTrak, pictureTrak]
+        : [audioTrak, textTrak, pictureTrak];
 
-  return join_(moov, mdat);
+    const nextTrackId = quickTime === undefined ? 2 : withPictures ? 4 : 3;
+    return atom(
+      "moov",
+      join_(buildMvhd(durationMs, nextTrackId), ...traks, buildUdta(args.itunes, args.nero)),
+    );
+  };
+
+  const moovSize = buildMoov(0).length;
+  const mdatOffset = args.moovLast === true ? ftyp.length : ftyp.length + moovSize;
+  const moov = buildMoov(mdatOffset + 8); // skip the mdat header
+  const out = args.moovLast === true ? join_(ftyp, mdat, moov) : join_(ftyp, moov, mdat);
+  return new Uint8Array(out.buffer, out.byteOffset, out.byteLength);
 };
 
 /** A minimal blue PNG used as the dummy picture payload (1×1 px). */
@@ -272,23 +552,6 @@ const BLUE_PNG: Uint8Array = Buffer.from(
 
 /** Path to the directory we write fixtures into. */
 const FIXTURES_DIR = resolve(dirname(fileURLToPath(import.meta.url)), "../../tests/fixtures/mp4");
-
-/** Build the bytes of one fixture, given the iTunes metadata to embed. */
-const buildFixture = (args: {
-  brand: string;
-  itunes: readonly ItunesAtom[];
-  audioBytes?: Uint8Array;
-}): Uint8Array => {
-  const ftyp = buildFtyp(args.brand);
-  const audioBytes = args.audioBytes ?? new Uint8Array([0x00, 0x00, 0x00, 0x00]);
-  const moovAndMdat = buildMoovAndMdat({
-    ftypSize: ftyp.length,
-    itunes: args.itunes,
-    audioBytes,
-  });
-  const out = join_(ftyp, moovAndMdat);
-  return new Uint8Array(out.buffer, out.byteOffset, out.byteLength);
-};
 
 /** Encode a simple UTF-8 `data` value for an `ItunesAtom`. */
 const utf8 = (text: string): ItunesAtom["values"][number] => ({
@@ -312,6 +575,30 @@ const png = (data: Uint8Array): ItunesAtom["values"][number] => ({
   locale: 0,
   data,
 });
+
+/** Chapters shared by the chapter fixtures; the last title is multi-byte UTF-8. */
+const CHAPTERS: readonly ChapterSpec[] = [
+  { startMs: 0, title: "Intro" },
+  { startMs: 15_000, title: "Creating a new production" },
+  { startMs: 111_500, title: "終章 Outro" },
+];
+
+/** Movie duration claimed by the chapter fixtures, in milliseconds. */
+const CHAPTER_FIXTURE_DURATION_MS = 180_000;
+
+/**
+ * Build a chapter fixture: the shared duration plus a title naming the variant.
+ */
+const buildChapterFixture = (
+  title: string,
+  args: Omit<FixtureArgs, "itunes" | "durationMs" | "brand"> & { brand?: string },
+): Uint8Array =>
+  buildFixture({
+    brand: "M4A ",
+    ...args,
+    itunes: [{ name: "©nam", values: [utf8(title)] }],
+    durationMs: CHAPTER_FIXTURE_DURATION_MS,
+  });
 
 type FixtureSpec = {
   filename: string;
@@ -344,6 +631,80 @@ const FIXTURES: readonly FixtureSpec[] = [
         { name: "©ART", values: [utf8("Tester")] },
         { name: "covr", values: [png(BLUE_PNG)] },
       ],
+    }),
+  },
+  {
+    filename: "chapters-nero-v0.mp4",
+    description: "MP4 (isom) with Nero chapters only, chpl version 0",
+    bytes: buildChapterFixture("Nero v0", {
+      brand: "isom",
+      nero: { version: 0, chapters: CHAPTERS },
+    }),
+  },
+  {
+    filename: "chapters-nero-v1.m4a",
+    description: "M4A with Nero chapters only, chpl version 1 (first chapter not at 0)",
+    bytes: buildChapterFixture("Nero v1", {
+      nero: {
+        version: 1,
+        chapters: [{ startMs: 1_050, title: "Late start" }, ...CHAPTERS.slice(1)],
+      },
+    }),
+  },
+  {
+    filename: "chapters-quicktime.m4a",
+    description: "M4A with QuickTime chapters only (text samples followed by encd)",
+    bytes: buildChapterFixture("QuickTime", {
+      quickTime: { chapters: CHAPTERS, withEncd: true },
+    }),
+  },
+  {
+    filename: "chapters-quicktime-co64.m4a",
+    description: "M4A with QuickTime chapters whose chunk offsets are 64-bit (co64), no encd",
+    bytes: buildChapterFixture("QuickTime co64", {
+      quickTime: { chapters: CHAPTERS, wideOffsets: true },
+    }),
+  },
+  {
+    filename: "chapters-quicktime-moov-last.m4a",
+    description: "M4A with QuickTime chapters, moov after mdat, text track before the audio track",
+    bytes: buildChapterFixture("QuickTime moov last", {
+      quickTime: { chapters: CHAPTERS, withEncd: true, titleTrackFirst: true },
+      moovLast: true,
+    }),
+  },
+  {
+    filename: "chapters-quicktime-pictures.m4a",
+    description: "M4A with QuickTime chapters plus a chapter picture track (jpeg)",
+    bytes: buildChapterFixture("QuickTime pictures", {
+      quickTime: { chapters: CHAPTERS, withEncd: true, withPictures: true },
+    }),
+  },
+  {
+    filename: "chapters-quicktime-broken.m4a",
+    description: "M4A whose chapter text track has a broken sample table (stts entry count)",
+    bytes: buildChapterFixture("QuickTime broken", {
+      quickTime: { chapters: CHAPTERS, brokenStts: true },
+    }),
+  },
+  {
+    filename: "chapters-both.m4b",
+    description: "M4B with the same chapters in both the Nero and the QuickTime form",
+    bytes: buildChapterFixture("Both", {
+      brand: "M4B ",
+      nero: { version: 1, chapters: CHAPTERS },
+      quickTime: { chapters: CHAPTERS, withEncd: true },
+    }),
+  },
+  {
+    filename: "chapters-both-mismatch.m4a",
+    description: "M4A whose Nero form has one chapter more than its stale QuickTime form",
+    bytes: buildChapterFixture("Both mismatch", {
+      nero: {
+        version: 1,
+        chapters: [...CHAPTERS, { startMs: 150_000, title: "Bonus" }],
+      },
+      quickTime: { chapters: CHAPTERS, withEncd: true },
     }),
   },
 ];

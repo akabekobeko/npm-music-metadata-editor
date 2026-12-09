@@ -191,3 +191,23 @@ it("drops existing lyrics when the supplied lyrics hold no text", async () => {
   expect((await readMp4(cleared)).lyrics).toBeUndefined();
   expect(parseMp4(cleared).metadata.ilstAtoms.map((a) => a.name)).not.toContain("©lyr");
 });
+
+it.each([
+  "chapters-nero-v1.m4a",
+  "chapters-quicktime.m4a",
+  "chapters-quicktime-co64.m4a",
+  "chapters-quicktime-moov-last.m4a",
+  "chapters-quicktime-pictures.m4a",
+  "chapters-both.m4b",
+])("keeps the existing chapters of %s readable after a tag write", async (filename) => {
+  const bytes = await loadFixture(filename);
+  const before = await readMp4(bytes);
+  // A long title grows moov, which moves mdat and every chapter sample in it.
+  const updated = await writeMp4(bytes, { tag: { title: "T".repeat(500) } });
+  const after = await readMp4(updated);
+
+  expect(before.chapters.length).toBeGreaterThan(0);
+  expect(after.tag.title).toBe("T".repeat(500));
+  expect(after.chapters).toEqual(before.chapters);
+  expect(after.warnings).toEqual(before.warnings);
+});
