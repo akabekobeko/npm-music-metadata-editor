@@ -26,7 +26,9 @@ type Args = {
  * - no chunk of a remaining track overlaps a range being removed or replaced,
  *   and no insertion point falls inside such a chunk.
  *
- * A chunk whose size is unknown counts as its first byte only.
+ * A chunk whose size cannot be worked out is taken to reach to the end of
+ * the file: nothing at or behind its first byte may be removed, and nothing
+ * inserted behind it. An unsafe rewrite is refused rather than risked.
  *
  * @throws {@link MmeError} (`unsupported-feature`) when a check fails.
  */
@@ -65,15 +67,11 @@ export const assertChangesAreSafe = ({ source, changes, remaining }: Args): void
  * @returns `true` when the chunk does not survive the change intact.
  */
 const touches = (
-  chunk: { offset: number; size: number },
+  chunk: { offset: number; size?: number },
   change: Pick<ByteChange, "offset" | "oldLength">,
 ): boolean => {
-  const end = change.offset + change.oldLength;
-  if (change.oldLength === 0) {
-    return chunk.offset < change.offset && change.offset < chunk.offset + chunk.size;
-  }
-
-  return chunk.size === 0
-    ? change.offset <= chunk.offset && chunk.offset < end
-    : chunk.offset < end && chunk.offset + chunk.size > change.offset;
+  const chunkEnd = chunk.offset + (chunk.size ?? Number.POSITIVE_INFINITY);
+  return change.oldLength === 0
+    ? chunk.offset < change.offset && change.offset < chunkEnd
+    : chunk.offset < change.offset + change.oldLength && chunkEnd > change.offset;
 };

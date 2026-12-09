@@ -77,13 +77,46 @@ it("stops at the last sample however many a run declares per chunk", () => {
     ),
   ).toEqual([
     { offset: 100, size: 17 },
+    // Past the last sample: known to hold nothing.
     { offset: 200, size: 0 },
   ]);
 });
 
-it("reports size 0 when stsc or stsz is missing or declares more than it holds", () => {
+it("reads the compact sizes of stz2 in each entry width", () => {
+  const stsc = atom("stsc", u32(0, 1, 1, 3, 1));
+  const stco = atom("stco", u32(0, 2, 100, 200));
+  /** `head` is the entry width in bits and the sample count. */
+  const stz2 = (head: [bits: number, count: number], entries: number[]) =>
+    atom("stz2", u32(0, ...head), Buffer.from(entries));
+  expect(list(stsc, stz2([8, 4], [10, 20, 30, 40]), stco)).toEqual([
+    { offset: 100, size: 60 },
+    { offset: 200, size: 40 },
+  ]);
+  expect(list(stsc, stz2([16, 4], [1, 0, 0, 2, 0, 3, 1, 1]), stco)).toEqual([
+    { offset: 100, size: 256 + 2 + 3 },
+    { offset: 200, size: 257 },
+  ]);
+  // Five 4-bit entries: 1, 2, 3, 4, 5 (the last byte is half used).
+  expect(list(stsc, stz2([4, 5], [0x12, 0x34, 0x50]), stco)).toEqual([
+    { offset: 100, size: 6 },
+    { offset: 200, size: 9 },
+  ]);
+});
+
+it("reports no size for an stz2 of an unknown width or cut short", () => {
+  const stsc = atom("stsc", u32(0, 1, 1, 1, 1));
   const stco = atom("stco", u32(0, 1, 100));
-  const unknown = [{ offset: 100, size: 0 }];
+  expect(list(stsc, atom("stz2", u32(0, 12, 1), Buffer.from([1, 2])), stco)).toEqual([
+    { offset: 100 },
+  ]);
+  expect(list(stsc, atom("stz2", u32(0, 8, 3), Buffer.from([1, 2])), stco)).toEqual([
+    { offset: 100 },
+  ]);
+});
+
+it("reports no size when stsc or stsz is missing or declares more than it holds", () => {
+  const stco = atom("stco", u32(0, 1, 100));
+  const unknown = [{ offset: 100 }];
   expect(list(stco)).toEqual(unknown);
   expect(list(atom("stsz", u32(0, 4, 1)), stco)).toEqual(unknown);
   expect(list(atom("stsc", u32(0, 9, 1, 1, 1)), atom("stsz", u32(0, 4, 1)), stco)).toEqual(unknown);
@@ -93,21 +126,27 @@ it("reports size 0 when stsc or stsz is missing or declares more than it holds",
   expect(list(atom("stsc", u32(0, 1, 1, 1, 1)), atom("stsz", u32(0)), stco)).toEqual(unknown);
 });
 
-it("reports size 0 for chunks in front of the first stsc run", () => {
+it("reports no size for chunks in front of the first stsc run", () => {
   expect(
     list(
       atom("stsc", u32(0, 1, 2, 1, 1)),
       atom("stsz", u32(0, 4, 2)),
       atom("stco", u32(0, 2, 100, 200)),
     ),
-  ).toEqual([
-    { offset: 100, size: 0 },
-    { offset: 200, size: 4 },
-  ]);
+  ).toEqual([{ offset: 100 }, { offset: 200, size: 4 }]);
 });
 
 it("lists nothing without a usable chunk offset table", () => {
   expect(list(atom("stsz", u32(0, 4, 1)))).toEqual([]);
   expect(list(atom("stco", u32(0)))).toEqual([]);
   expect(list(atom("stco", u32(0, 5, 100)))).toEqual([]);
+});
+
+it("reports size 0 for the chunks of a track without samples, even without stsc runs", () => {
+  expect(
+    list(atom("stsc", u32(0, 0)), atom("stsz", u32(0, 0, 0)), atom("stco", u32(0, 2, 100, 200))),
+  ).toEqual([
+    { offset: 100, size: 0 },
+    { offset: 200, size: 0 },
+  ]);
 });

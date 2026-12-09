@@ -82,7 +82,7 @@ it("rejects changes that overlap each other, in whatever order they come", () =>
   expect(check([GAP, 10], [GAP, 0])).not.toThrow();
 });
 
-it("guards the first byte of a chunk whose size is unknown", () => {
+it("takes a chunk of unknown size to reach to the end of the file", () => {
   // Without stsz the sizes cannot be worked out.
   const sizeless = remaining.map((track) => ({
     ...track,
@@ -93,8 +93,39 @@ it("guards the first byte of a chunk whose size is unknown", () => {
   }));
   const run = (offset: number, oldLength: number) => (): void =>
     assertChangesAreSafe({ source: bytes, remaining: sizeless, changes: [{ offset, oldLength }] });
+  // Nothing at or behind the first byte of the first chunk may go.
   expect(run(A, 1)).toThrow(OVERLAPS_TRACK);
   expect(run(A - 2, 3)).toThrow(OVERLAPS_TRACK);
-  expect(run(A + 1, 5)).not.toThrow();
+  expect(run(A + 1, 5)).toThrow(OVERLAPS_TRACK);
+  expect(run(GAP, 10)).toThrow(OVERLAPS_TRACK);
+  expect(run(GAP, 0)).toThrow(OVERLAPS_TRACK);
+  // In front of every chunk is still fine.
   expect(run(A, 0)).not.toThrow();
+  expect(run(A - 4, 4)).not.toThrow();
+});
+
+it("ignores a chunk known to hold nothing", () => {
+  const empty = remaining.map((track) => ({
+    ...track,
+    stbl: {
+      ...(track.stbl as Atom),
+      children: (track.stbl?.children ?? []).map((child) =>
+        child.type === "stsz" ? { ...child, payloadSize: 12 } : child,
+      ),
+    },
+  }));
+  // Claim zero samples: every chunk is then empty.
+  const patched = Buffer.from(bytes);
+  for (const track of empty) {
+    const stsz = track.stbl.children.find((child) => child.type === "stsz") as Atom;
+    patched.writeUInt32BE(0, stsz.payloadOffset + 8);
+  }
+
+  expect(() =>
+    assertChangesAreSafe({
+      source: patched,
+      remaining: empty,
+      changes: [{ offset: A, oldLength: 20 }],
+    }),
+  ).not.toThrow();
 });
