@@ -34,6 +34,7 @@ export type { ChapterSupport } from "./extras/chapter/getChapterSupport.js";
 export { getChapterSupport } from "./extras/chapter/getChapterSupport.js";
 export type { ChapterDraft } from "./extras/chapter/normalizeChapters.js";
 export { normalizeChapters } from "./extras/chapter/normalizeChapters.js";
+export { MP4_CHAPTER_PICTURES_WARNING_CODE } from "./extras/mp4Extras/constants.js";
 export { ID3V1_GENRES } from "./tags/id3v1/constants.js";
 export type {
   AudioFormat,
