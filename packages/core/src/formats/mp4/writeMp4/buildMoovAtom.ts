@@ -80,7 +80,13 @@ const applyPlan = ({ source, child, chapterPlan }: ApplyPlanArgs): Uint8Array =>
     });
   }
 
-  if (child.type !== "mvhd" || nextTrackId === undefined) {
+  // Only the `mvhd` the value was read from is patched; a stray second one is left alone.
+  if (
+    child.type !== "mvhd" ||
+    nextTrackId === undefined ||
+    nextTrackId.offset < child.payloadOffset ||
+    nextTrackId.offset + 4 > child.offset + child.size
+  ) {
     return sliceAtom(source, child);
   }
 

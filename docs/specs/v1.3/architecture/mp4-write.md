@@ -51,7 +51,7 @@ Nero は `udta` の子を足すだけなので、この枠組みに収まりま�
 | `mvhd` の `next_track_ID` | 元の値が「全 track の最大の ID + 1」なら、書き込み後もその関係を保つ (chapter track を消せば下がる)。それ以外は、足りないときだけ引き上げる |
 | title の sample | **最初の `mdat` の payload の先頭** に挿入する |
 
-chapter track の ID は、取り除く chapter の track を除いた全 track の track_ID の最大 + 1 です。差し替えでは元の ID に戻るのが普通です。参照する track が 1 つもないファイルは `MmeError` を投げます。
+chapter track の ID は、取り除く chapter の track を除いた全 track の track_ID の最大 + 1 です。差し替えでは元の ID に戻るのが普通です。参照する track が 1 つもないファイルは `MmeError` を投げます。最大の ID が 32 bit の上限で、空きがない場合も同じです。
 
 ### sample の配置
 
@@ -72,6 +72,16 @@ ATL.NET と同じ配置です。
 既存の chapter の sample が連続していない (音声の sample と交互に並ぶ) ファイルは、範囲を 1 つとして置き換えられません。ATL.NET はログを出して QuickTime 側の書き込みを諦めます。
 
 本ライブラリーは `MmeError` を投げ、ファイルを変更しません。Nero だけを書き換えると、[読み取り](mp4-read.md) が優先する QuickTime 側に古い chapter が残り、編集が反映されないように見えるためです。
+
+### 他の track と重なる sample
+
+sample の範囲は chapter track の sample table から求めるため、壊れたファイルや細工されたファイルでは音声を指していることがあります。そのまま取り除くと音声が失われ、書き込みは成功を返します。次のどれかに当たる場合は `MmeError` (`unsupported-feature`) を投げ、ファイルを変更しません。
+
+- title の sample の範囲と、chapter 画像の sample の範囲が重なる
+- 取り除く・置き換える範囲が、残す track の chunk と重なる
+- 挿入点が、残す track の chunk の内側にある
+
+残す track の chunk の範囲は `stco` / `co64`、`stsc`、`stsz` から求めます。大きさを求められない chunk は、先頭の 1 バイトだけを対象にします。
 
 ### trak の中身
 
@@ -172,7 +182,7 @@ chapter を書き換える前に、既存のものを次のとおり取り除き
 
 1. `parseMp4` と [読み取り](mp4-read.md) の関数で、既存の chapter の位置 (`chpl`、`trak`、`chap`、sample の範囲、画像の track) を得る
 2. chapter 画像の track があり、上書きが許可されていなければ `MmeError`
-3. 既存の sample が連続していなければ `MmeError`
+3. 既存の sample が連続していない、または他の track のデータと重なるなら `MmeError`
 4. 新しい `moov` を組み立てる (`ilst` の更新、`chpl`、chapter track、`tref`、`mvhd`)
 5. ファイルを組み立てる (`moov` の置換、`mdat` 内の sample の挿入か置換、`mdat` の size の更新)
 6. 全 `stco` / `co64` を補正し、chapter track の `stco` に確定した offset を書く
@@ -186,6 +196,7 @@ chapter を書き換える前に、既存のものを次のとおり取り除き
 - 256 件以上 (Nero だけ打ち切られる)、title が 255 バイトを超える多バイト文字
 - chapter 画像の track を持つファイル: オプションなしで拒否されファイルが変わらない、オプションありで画像の track が消える、`chapters` 未指定では画像が残る
 - sample が連続していないファイルで拒否される
+- chapter track の sample が音声の chunk や画像の sample と重なるファイルで拒否される
 - 音声の sample が挿入後も正しい位置を指す (補正前後で各 chunk の先頭のバイト列が一致する)
 - 書いたファイルを外部の reader が読めること (下の「外部の reader での確認」)
 

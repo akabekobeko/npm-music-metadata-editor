@@ -195,3 +195,76 @@ it("leaves next_track_ID alone when mvhd cannot hold it", () => {
   expect(result.track?.trackId).toBe(2);
   expect(result.nextTrackId).toBeUndefined();
 });
+
+it("rejects a chapter track whose samples are the audio of another track", () => {
+  expect(() =>
+    plan({
+      layout: ["moov", MDAT],
+      tracks: [
+        { ...AUDIO, tref: atom("chap", u32(2)) },
+        { id: 2, handler: "text", entry: "text", chunks: ["a"] },
+      ],
+    }),
+  ).toThrow(
+    expect.objectContaining({
+      code: "unsupported-feature",
+      message: expect.stringContaining("overlap the data of another track"),
+    }),
+  );
+});
+
+it("rejects picture samples that alias the audio, even when overwriting is allowed", () => {
+  expect(() =>
+    plan(
+      {
+        layout: ["moov", { pieces: [piece("a", "AUDIO"), piece("t", "old-titles")] }],
+        tracks: [
+          { ...AUDIO, tref: atom("chap", u32(2, 3)) },
+          { id: 2, handler: "text", entry: "text", chunks: ["t"] },
+          { id: 3, handler: "vide", entry: "jpeg", chunks: ["a"] },
+        ],
+      },
+      { overwrite: true },
+    ),
+  ).toThrow(expect.objectContaining({ code: "unsupported-feature" }));
+});
+
+it("rejects title and picture tracks that share their samples", () => {
+  expect(() =>
+    plan(
+      {
+        layout: ["moov", { pieces: [piece("a", "AUDIO"), piece("t", "old-titles")] }],
+        tracks: [
+          { ...AUDIO, tref: atom("chap", u32(2, 3)) },
+          { id: 2, handler: "text", entry: "text", chunks: ["t"] },
+          { id: 3, handler: "vide", entry: "jpeg", chunks: ["t"] },
+        ],
+      },
+      { overwrite: true },
+    ),
+  ).toThrow(
+    expect.objectContaining({
+      code: "unsupported-feature",
+      message: expect.stringContaining("share sample data"),
+    }),
+  );
+});
+
+it("rejects chapters when the largest track ID leaves no room for another", () => {
+  expect(() =>
+    plan({ layout: ["moov", MDAT], tracks: [{ ...AUDIO, id: 0xffff_ffff }], nextTrackId: 1 }),
+  ).toThrow(
+    expect.objectContaining({
+      name: "MmeError",
+      code: "unsupported-feature",
+      message: expect.stringContaining("no track ID is left"),
+    }),
+  );
+  // Removing chapters needs no new ID.
+  expect(() =>
+    plan(
+      { layout: ["moov", MDAT], tracks: [{ ...AUDIO, id: 0xffff_ffff }], nextTrackId: 1 },
+      { chapters: [] },
+    ),
+  ).not.toThrow();
+});

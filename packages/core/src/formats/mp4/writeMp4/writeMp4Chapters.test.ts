@@ -726,3 +726,20 @@ it("writes the same bytes for the same input", async () => {
   // Writing the chapters it already has changes nothing either.
   expect(Buffer.compare(await writeMp4(first, { tag: {}, chapters: CHAPTERS }), first)).toBe(0);
 });
+
+it("patches only the mvhd it read next_track_ID from when moov holds a second one", async () => {
+  // moov comes last, so growing it by hand moves nothing else.
+  const { bytes } = plainFile({
+    layout: [{ pieces: [audio("a1", "AUDIO-ONE"), audio("a2", "AUDIO-TWO!")] }, "moov"],
+  });
+  const moov = parseAtomTree(bytes).find((entry) => entry.type === "moov") as Atom;
+  const stray = atom("mvhd", Buffer.alloc(100, 0xee));
+  const source = Buffer.concat([bytes, stray]);
+  source.writeUInt32BE(moov.size + stray.length, moov.offset);
+
+  const written = await writeMp4(source, { tag: {}, chapters: CHAPTERS });
+  expect(Buffer.from(written).includes(stray)).toBe(true);
+  expect((await readMp4(written)).chapters.map((chapter) => chapter.title)).toEqual(
+    CHAPTERS.map((chapter) => chapter.title),
+  );
+});

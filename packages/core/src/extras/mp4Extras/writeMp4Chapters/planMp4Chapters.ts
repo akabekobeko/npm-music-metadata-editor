@@ -7,6 +7,7 @@ import { flattenChapters } from "../../chapter/flattenChapters.js";
 import { collectTracks } from "../readQuickTimeChapters/collectTracks.js";
 import { resolveChapterTracks } from "../readQuickTimeChapters/resolveChapterTracks.js";
 import type { Mp4Track } from "../readQuickTimeChapters/types.js";
+import { assertChangesAreSafe } from "./assertChangesAreSafe.js";
 import { buildChapterSamples } from "./buildChapterSamples.js";
 import { buildMdatEdits, type MdatChange } from "./buildMdatEdits.js";
 import { computeChapterDurations } from "./computeChapterDurations.js";
@@ -48,8 +49,9 @@ type Args = {
  * @returns The plan.
  * @throws {@link MmeError} `chapter-pictures-present` when the file has
  *   chapter pictures and removing them was not allowed; `unsupported-feature`
- *   when the existing samples are interleaved or outside `mdat`, when the
- *   file is fragmented or has no `mdat` or track to work with;
+ *   when the existing samples are interleaved, outside `mdat` or overlap
+ *   the data of another track, when the file is fragmented or has no `mdat`,
+ *   track or free track ID to work with;
  *   `invalid-tag` when the chapters span more than a track can express.
  */
 export const planMp4Chapters = ({
@@ -108,6 +110,7 @@ export const planMp4Chapters = ({
     });
   }
 
+  assertChangesAreSafe({ source, changes, remaining });
   const dataEdits = buildMdatEdits(source, changes);
   if (dataEdits.length > 0 && tree.some((atom) => atom.type === "moof")) {
     // Fragments address their samples relative to `moof`; moving bytes inside
@@ -124,7 +127,7 @@ export const planMp4Chapters = ({
     leaves.length === 0 || samplesAt === undefined
       ? undefined
       : planTrack({
-          trackId: maxRemainingId + 1,
+          trackId: nextFreeTrackId(maxRemainingId),
           referrer: chooseReferrer(remaining, existing?.referrer),
           durationsMs: computeChapterDurations(leaves),
           sampleSizes: samples.map((sample) => sample.length),
@@ -192,6 +195,24 @@ const insertionPoint = (
  */
 const maxTrackId = (tracks: readonly Mp4Track[]): number =>
   tracks.reduce((max, track) => Math.max(max, track.trackId ?? 0), 0);
+
+/**
+ * `track_ID` for the new chapter track: one above the largest that stays.
+ *
+ * @param maxRemainingId - Largest `track_ID` among the tracks that stay.
+ * @returns The ID to use.
+ * @throws {@link MmeError} (`unsupported-feature`) when no 32-bit ID is left above it.
+ */
+const nextFreeTrackId = (maxRemainingId: number): number => {
+  if (maxRemainingId >= UINT32_MAX) {
+    throw createMmeError({
+      code: "unsupported-feature",
+      message: "cannot write QuickTime chapters: no track ID is left for the chapter track",
+    });
+  }
+
+  return maxRemainingId + 1;
+};
 
 /**
  * Pick the track that will refer to the chapter track: the first audio track,
