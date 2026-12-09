@@ -12,6 +12,13 @@ it("re-exports the high-level API", () => {
   expect(typeof mme.isMmeError).toBe("function");
 });
 
+it("re-exports the chapter helpers", () => {
+  expect(mme.normalizeChapters({ chapters: [{ startMs: 0 }], durationMs: 1000 })).toEqual([
+    { id: "chp1", startMs: 0, endMs: 1000 },
+  ]);
+  expect(mme.getChapterSupport("mp3").supported).toBe(true);
+});
+
 it("re-exports PictureKind constants", () => {
   expect(mme.PictureKind.CoverFront).toBe(3);
   expect(mme.PictureKind.Other).toBe(0);
