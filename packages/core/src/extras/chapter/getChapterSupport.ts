@@ -58,13 +58,7 @@ export const CHAPTER_SUPPORT_BY_FORMAT: Readonly<Record<AudioFormat, ChapterSupp
  * successful chapter write that changed nothing. Remove a format here in the
  * same change that adds its writer.
  */
-export const WRITER_PENDING_FORMATS: ReadonlySet<AudioFormat> = new Set([
-  "mp4",
-  "m4a",
-  "flac",
-  "ogg",
-  "opus",
-]);
+export const WRITER_PENDING_FORMATS: ReadonlySet<AudioFormat> = new Set(["mp4", "m4a"]);
 
 /**
  * Report whether a format can carry chapters and what survives a write.

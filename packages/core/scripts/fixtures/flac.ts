@@ -142,6 +142,55 @@ const FIXTURES: readonly FixtureSpec[] = [
     }),
   },
   {
+    filename: "chapters.flac",
+    description: "CHAPTERxxx entries as the Xiph spec writes them (001-based, NAME / URL)",
+    bytes: buildFixture({
+      vendor: "music-metadata-editor test",
+      comments: [
+        { key: "TITLE", value: "FLAC chapters" },
+        { key: "ARTIST", value: "Tester" },
+        { key: "CHAPTER001", value: "00:00:00.000" },
+        { key: "CHAPTER001NAME", value: "Intro" },
+        { key: "CHAPTER001URL", value: "https://example.com/intro" },
+        { key: "CHAPTER002", value: "00:00:15.000" },
+        { key: "CHAPTER002NAME", value: "Creating a new production" },
+        { key: "CHAPTER003", value: "00:01:51.500" },
+        { key: "CHAPTER003NAME", value: "Outro" },
+        { key: "LYRICS", value: "the quick brown fox jumps over the lazy dog" },
+      ],
+      paddingBytes: 256,
+    }),
+  },
+  {
+    filename: "chapters-loose.flac",
+    description:
+      "CHAPTERxxx entries as other writers leave them (000-based, lowercase, unpadded, no hour part)",
+    bytes: buildFixture({
+      vendor: "music-metadata-editor test",
+      comments: [
+        { key: "TITLE", value: "FLAC loose chapters" },
+        // Not a chapter key: must survive every write untouched.
+        { key: "CHAPTERS", value: "4" },
+        // Later in time than chapter 1, although its number is lower.
+        { key: "chapter000", value: "00:10:00.000" },
+        { key: "chapter000name", value: "Last by time" },
+        // Unpadded number, no hour part, one fraction digit.
+        { key: "chapter1", value: "05:00.5" },
+        { key: "chapter1name", value: "Second" },
+        { key: "chapter1url", value: "https://example.com/second" },
+        // Two-digit number, comma as the decimal separator.
+        { key: "CHAPTER02", value: "0:00:00,25" },
+        { key: "CHAPTER02NAME", value: "First" },
+        // A name without a start time: dropped silently.
+        { key: "CHAPTER003NAME", value: "No start time" },
+        // An unparseable start time: dropped with a warning.
+        { key: "CHAPTER004", value: "not a time" },
+        { key: "CHAPTER004NAME", value: "Broken" },
+      ],
+      paddingBytes: 256,
+    }),
+  },
+  {
     filename: "tight-padding.flac",
     description: "Padding too small for an in-place tag growth",
     bytes: buildFixture({
