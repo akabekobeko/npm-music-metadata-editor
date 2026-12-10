@@ -258,6 +258,6 @@ QuickTime Player と Apple Books は AVFoundation で読むため、AVFoundation
 | ffprobe / ffmpeg 9.1 (macOS) | `pnpm compat:mp4` の 76 項目がすべて一致。追加・差し替え・全削除、`moov` が先頭 / 末尾、`.m4a` / `.m4b`、形式ごとの読み取り、音声の MD5 を含む |
 | AVFoundation | 上のスクリプトが書いた 18 件で、件数・開始時刻・終了時刻・title が一致。全削除したファイルは 0 件。どれも `isPlayable` は `true` |
 | AVFoundation (QuickTime 形式の実装時) | ATL.NET のテスト データ 4 件と生成フィクスチャー 2 件に 3 件の chapter を書き、件数・開始時刻・title が一致。`afconvert` でデコードできた 2 件で、書き込み前・差し替え後・全削除後の PCM が一致 |
-| 再生アプリでの目視 | **未確認** |
+| 再生アプリでの目視 (macOS) | 上のスクリプトが書いたファイルを確認対象の再生アプリで開き、問題なし |
 
 AVFoundation は最後の chapter を movie の終わりまで延ばして返します。chapter が音声の終わりより前で終わるファイルでは、`endMs` の比較に使えません。
