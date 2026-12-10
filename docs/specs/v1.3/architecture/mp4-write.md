@@ -203,19 +203,61 @@ chapter を書き換える前に、既存のものを次のとおり取り除き
 
 ### 外部の reader での確認
 
-**手動の手順** とし、CI には載せません。理由は [読み取り](mp4-read.md) と同じで、外部ツールの導入が要り、版によって結果が変わるためです。確認用のファイルもリポジトリーへ取り込みません。
+ffprobe での確認は **CI に載せます**。`pnpm compat:mp4` (`packages/core/scripts/compat/mp4Chapters.ts`) が実行時に ffmpeg で音声を生成し、chapter を書いて ffprobe に読ませます。確認用のファイルはリポジトリーへ取り込みません。再生アプリでの確認は手動です。
 
-- 対象: chapter のないファイルへの追加、Nero のみ・QuickTime のみ・両方を持つファイルの差し替えと全削除、`moov` が末尾のファイル
-- `ffprobe -v error -show_chapters <file>` の件数・開始時刻・title が、書いた chapter と一致する。`ffprobe -v error -show_format <file>` がエラーを出さない
-- macOS では AVFoundation (`AVAsset.loadChapterMetadataGroups`) でも同じ内容が読め、`isPlayable` が `true` になる。QuickTime Player、Apple Books、VLC などで chapter の一覧と、chapter を選んだときの再生位置を確かめる
-- 音声が壊れていないこと: 書き込み前後のファイルを `afconvert` か `ffmpeg` で PCM にデコードし、結果が一致する
+#### スクリプトが確かめること
 
-実装時 (2026-12) の確認結果:
+- 入力: 60 秒の AAC。chapter なしは `moov` が末尾 / 先頭 × `.m4a` / `.m4b` の 4 件。ffmpeg が chapter を書いたものは、両形式 (`.m4a`)、QuickTime のみ (`.m4a`)、両形式で `moov` が先頭 (`.m4b`) の 3 件
+- 操作: chapter なしの入力には追加 → 差し替え → 全削除、ffmpeg が書いた入力には差し替え → 全削除
+- `ffprobe -v error -show_chapters -show_format` がエラーを出さず、件数・開始時刻・title が書いた chapter と一致する
+- `chpl` を隠したコピーで QuickTime 形式だけを、`tref` / `chap` を隠したコピーで Nero 形式だけを ffprobe に読ませ、それぞれ一致する。ffprobe は両形式があると QuickTime 側で上書きするため、片方ずつ確かめる
+- 音声が壊れていないこと: ffmpeg で最後までデコードした PCM の MD5 が、書き込み前と一致する
+
+Nero のみのファイルは ffmpeg では作れないため、入力には含めません。生成したフィクスチャーの単体テストで確かめます。ffmpeg は `.m4b` でも major brand を `M4A ` で書きます。
+
+#### CI に載せる判断
+
+`.github/workflows/compat.yml` で、`packages/core/` の変更を含む push / Pull Request に限って実行します。`Test` とは別の workflow です。
+
+| 観点 | 評価 |
+| --- | --- |
+| サイズ | リポジトリーは増えない。音声は実行時に生成し、npm の依存も足さない |
+| 取得の負荷 | runner の image に ffmpeg は含まれておらず (Ubuntu 24.04 の image の一覧で確認)、`apt-get install --no-install-recommends ffmpeg` で入れる。`Test` と並行する別 job なので、既存の CI は遅くならない |
+| ライセンス | Ubuntu の ffmpeg は GPL のビルドだが、CI で実行するだけで、再配布もリンクもしない。本パッケージの MIT ライセンスに影響しない |
+| 版による揺れ | `ubuntu-latest` の更新で ffmpeg の版が変わる。照合するのは chapter の時刻と title、同じ実行内で生成した音声の MD5 だけなので、出力の細部の変化には左右されにくい |
+
+採らなかった方法は次のとおりです。
+
+| 方法 | 理由 |
+| --- | --- |
+| npm の `ffprobe-static` | 全 platform のバイナリーを含み、展開後 350 MB を超える |
+| npm の `@ffprobe-installer/ffprobe` | 同梱の版が古く、バイナリーの出所を確かめにくい |
+| 静的ビルドの直接取得 | 50 MB 超のダウンロードで、URL と版の管理が要る |
+| ffmpeg を用意する third-party の action | 外部サイトからバイナリーを取得する action への依存が増える |
+
+apt での導入に時間がかかりすぎる、版の違いで失敗が続くなどの問題が出た場合は、workflow を外して手動の手順 (`pnpm compat:mp4`) に戻します。
+
+#### 再生アプリ
+
+確認対象は次の 3 つです。`pnpm compat:mp4 --out <dir>` で残したファイルを開き、chapter の一覧、chapter を選んだときの再生位置、最後まで再生できることを確かめます。
+
+| アプリ | 読む形式 | 対象 |
+| --- | --- | --- |
+| QuickTime Player (macOS) | QuickTime | `.m4a` / `.m4b` |
+| Apple Books (macOS) | QuickTime | `.m4b` |
+| VLC | Nero と QuickTime | `.m4a` / `.m4b` |
+
+QuickTime Player と Apple Books は AVFoundation で読むため、AVFoundation (`AVAsset.loadChapterMetadataGroups`、`isPlayable`) での確認を機械的な代わりとして使えます。
+
+#### 確認結果
+
+2026-12 の確認結果:
 
 | 確認 | 結果 |
 | --- | --- |
-| AVFoundation での読み取り | ATL.NET のテスト データ 4 件と生成フィクスチャー 2 件に 3 件の chapter を書き、件数・開始時刻・title が一致。全削除したファイルは 0 件。どれも `isPlayable` は `true` |
-| 音声のデコード | `afconvert` でデコードできた 2 件 (Nero のみ、QuickTime のみ) で、書き込み前・差し替え後・全削除後の PCM が一致 |
-| ffprobe / 再生アプリ | **未確認**。実装した環境に ffmpeg がなく、再生アプリでの目視もしていない |
+| ffprobe / ffmpeg 9.1 (macOS) | `pnpm compat:mp4` の 76 項目がすべて一致。追加・差し替え・全削除、`moov` が先頭 / 末尾、`.m4a` / `.m4b`、形式ごとの読み取り、音声の MD5 を含む |
+| AVFoundation | 上のスクリプトが書いた 18 件で、件数・開始時刻・終了時刻・title が一致。全削除したファイルは 0 件。どれも `isPlayable` は `true` |
+| AVFoundation (QuickTime 形式の実装時) | ATL.NET のテスト データ 4 件と生成フィクスチャー 2 件に 3 件の chapter を書き、件数・開始時刻・title が一致。`afconvert` でデコードできた 2 件で、書き込み前・差し替え後・全削除後の PCM が一致 |
+| 再生アプリでの目視 | **未確認** |
 
-AVFoundation は最後の chapter を movie の終わりまで延ばして返します。`endMs` の比較には使えません。
+AVFoundation は最後の chapter を movie の終わりまで延ばして返します。chapter が音声の終わりより前で終わるファイルでは、`endMs` の比較に使えません。

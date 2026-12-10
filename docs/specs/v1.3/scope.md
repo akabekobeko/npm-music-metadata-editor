@@ -53,7 +53,7 @@ MP4 は Nero と QuickTime の両方を書きます。QuickTime 形式の書き�
 - chapter を指定しない保存で、既存の chapter (他ツールが書いた `chpl`、chapter track、`CHAPTERxxx`) をそのまま残すこと
 - 壊れた入力で例外を投げず、読める範囲を返して `Warning` を付けること。件数と長さには上限を設ける ([MP4 chapter の読み取り](architecture/mp4-read.md))
 - ランタイム依存を増やさないこと (core は依存なし、CLI は `commander` のみのまま)
-- 書き込んだファイルを ffprobe と、手元で確認できる再生アプリで読めること (確認対象は実装フェーズで決める)
+- 書き込んだファイルを ffprobe と、手元で確認できる再生アプリで読めること。ffprobe での確認は CI で行う ([MP4 chapter の書き込み](architecture/mp4-write.md) の「外部の reader での確認」)
 
 ## 決定事項
 
