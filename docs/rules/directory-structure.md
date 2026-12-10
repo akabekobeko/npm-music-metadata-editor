@@ -24,6 +24,9 @@ scripts/
   fixtures/             # フィクスチャ生成スクリプト (フォーマット単位で 1 ファイル)
     README.md
     mp3.ts              # tests/fixtures/mp3/ を生成 (`pnpm fixtures:mp3`)
+  compat/               # 外部ツールでの互換性確認スクリプト (`pnpm test` には含めない)
+    README.md
+    mp4Chapters.ts      # ffprobe / ffmpeg で MP4 chapter を確認 (`pnpm compat:mp4`)
 tests/
   fixtures/
     mp3/                # 生成された .mp3 (commit する。再生成は scripts/fixtures/ を実行)

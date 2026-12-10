@@ -84,7 +84,8 @@
     "fixtures:ape": "tsx scripts/fixtures/ape.ts",
     "fixtures:wav": "tsx scripts/fixtures/wav.ts",
     "fixtures:aiff": "tsx scripts/fixtures/aiff.ts",
-    "fixtures:wma": "tsx scripts/fixtures/wma.ts"
+    "fixtures:wma": "tsx scripts/fixtures/wma.ts",
+    "compat:mp4": "tsx scripts/compat/mp4Chapters.ts"
   },
   "devDependencies": {
     "@tsconfig/node24": "^24.0.6",
