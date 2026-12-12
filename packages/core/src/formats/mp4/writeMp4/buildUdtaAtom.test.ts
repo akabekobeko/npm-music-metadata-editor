@@ -83,3 +83,30 @@ it("keeps a single meta when the udta had more than one", () => {
   const built = buildUdtaAtom({ source, udta, newMeta: NEW_META });
   expect(childrenOf(built)).toEqual(["name:N", "meta:\0\0\0\0NEW"]);
 });
+
+it("leaves an old chpl in front of meta when the chapters are not rewritten", () => {
+  const { source, udta } = parseUdta(
+    buildAtom("chpl", ascii("OLD-CHPL")),
+    buildAtom("meta", ascii("\0\0\0\0OLD")),
+  );
+  const built = buildUdtaAtom({ source, udta, newMeta: NEW_META });
+  expect(childrenOf(built)).toEqual(["chpl:OLD-CHPL", "meta:\0\0\0\0NEW"]);
+});
+
+it("replaces a meta between other children and drops every old chpl", () => {
+  const { source, udta } = parseUdta(
+    buildAtom("chpl", ascii("ONE")),
+    buildAtom("name", ascii("A")),
+    buildAtom("meta", ascii("\0\0\0\0OLD")),
+    buildAtom("chpl", ascii("TWO")),
+    buildAtom("cprt", ascii("B")),
+    buildAtom("meta", ascii("\0\0\0\0TWO")),
+  );
+  const built = buildUdtaAtom({
+    source,
+    udta,
+    newMeta: NEW_META,
+    neroChapters: { chpl: NEW_CHPL },
+  });
+  expect(childrenOf(built)).toEqual(["name:A", "meta:\0\0\0\0NEW", "cprt:B", "chpl:NEW-CHPL"]);
+});
