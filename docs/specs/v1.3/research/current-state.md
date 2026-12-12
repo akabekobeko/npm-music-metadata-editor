@@ -70,13 +70,13 @@ core に委ねているため、MP4 や FLAC に `set` しても成功の表示 
 
 ## 見つかった不整合
 
-| 箇所 | 内容 |
-| --- | --- |
-| GUI の対応マトリックス (`buildFormatSupportMatrix`) | `mp4` / `m4a` の `chapters` が `true`。core は MP4 の chapter を書けない |
-| GUI の `supportsChapters` | Renderer で参照されていない。Pictures / Lyrics と違い、開く操作そのものがない |
-| CLI の `architecture.md` | `mme chapter` の説明が「ID3 CHAP / MP4 chap」。MP4 は未対応 |
-| core の `phase-09-extras.md` | 「MP4 の chapter atom は読み込みのみ」と計画していたが、読み取りも実装されていない |
-| CLI の `set` | 未対応フォーマットでも成功と表示する |
+| 箇所 | 内容 | v1.3 での対応 |
+| --- | --- | --- |
+| GUI の対応マトリックス (`buildFormatSupportMatrix`) | `mp4` / `m4a` の `chapters` が `true`。core は MP4 の chapter を書けない | core の `getChapterSupport` から組み立てるようにした (Phase 6) |
+| GUI の `supportsChapters` | Renderer で参照されていない。Pictures / Lyrics と違い、開く操作そのものがない | `chapters` セルの有効・無効と Chapters ダイアログを開く判定に使う (Phase 6) |
+| CLI の `architecture.md` | `mme chapter` の説明が「ID3 CHAP / MP4 chap」。MP4 は未対応 | 対象の形式と入出力を現状に合わせた (Phase 7) |
+| core の `phase-09-extras.md` | 「MP4 の chapter atom は読み込みのみ」と計画していたが、読み取りも実装されていない | 当時の計画として残し、v1.3 で実装した旨を注記した (Phase 7) |
+| CLI の `set` | 未対応フォーマットでも成功と表示する | 終了コード `3` のエラーにした (Phase 5) |
 
 ## v1.3 への影響
 

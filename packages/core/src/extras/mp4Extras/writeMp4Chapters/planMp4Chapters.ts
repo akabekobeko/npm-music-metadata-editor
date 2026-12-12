@@ -118,7 +118,13 @@ export const planMp4Chapters = ({
     });
   }
 
-  assertChangesAreSafe({ source, changes, remaining });
+  assertChangesAreSafe({
+    source,
+    tree,
+    changes,
+    remaining,
+    removed,
+  });
   const dataEdits = buildMdatEdits(source, changes);
   if (dataEdits.length > 0 && tree.some((atom) => atom.type === "moof")) {
     // Fragments address their samples relative to `moof`; moving bytes inside

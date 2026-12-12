@@ -47,12 +47,13 @@ src/
     main.ts                # whenReady 〜 will-quit
     ipc/                   # IpcKeys / on*.ts ハンドラー / types.ts (MmeBridge の型)
     settings/              # settings.json の読み書き、debounce flush、mergeSettings
-    locales/               # en / ja 辞書 + t() / resolveLocale (Renderer もここを参照)
     menu/                  # buildAppMenu (純関数) / installAppMenu / menuController
     dnd/                   # expandDroppedPaths (フォルダ再帰展開、深さ 3、symlink skip)
     fatal/                 # uncaughtException / unhandledRejection の Renderer 通知
   preload/
     preload.ts             # window.mme バインディング
+  shared/
+    locales/               # en / ja 辞書 + t() / resolveLocale (Main のメニューと Renderer が共用)
   renderer/
     App.tsx                # SettingsProvider + AppShell
     components/
@@ -60,7 +61,7 @@ src/
         AppShell/          # 主要 UI とフック (useAppShell が view-model 集約)
         AboutDialog/       # Help → About
         FatalDialog/       # Main → mme:fatal で発火するモーダル
-        LyricsDialog/, PicturesDialog/, Spreadsheet/
+        LyricsDialog/, PicturesDialog/, ChaptersDialog/, Spreadsheet/
       ui/                  # shadcn/ui ベースのプリミティブ
     features/
       tracks/              # 開いているファイルの集合 (Track + warnings)
@@ -70,11 +71,11 @@ src/
       spreadsheet/         # 列レジストリ・ヘッダー・セル レンダー
       dnd/                 # window への drop ハンドラー (Main の expandPaths を呼ぶ)
       theme/               # AppSettings.theme + prefers-color-scheme → document class
-      i18n/                # useLocale (Renderer 側で main/locales を読む)
-      pictures/, lyrics/
+      i18n/                # useLocale (Renderer 側で shared/locales を読む)
+      pictures/, lyrics/, chapters/
 ```
 
-`tsconfig.web.json` の `include` には Renderer の他に `src/main/locales/**/*.ts` を加えており、辞書モジュール (純関数) を Renderer からも参照できます。Main / Renderer の値レベル相互参照はこの辞書 + `IpcKeys` (preload で利用) のみです。
+`tsconfig.web.json` の `include` には Renderer の他に `src/shared/**/*.ts` を加えており、辞書モジュール (純関数) を Renderer からも参照できます。Main / Renderer の値レベル相互参照はこの辞書 + `IpcKeys` (preload で利用) のみです。
 
 ## 4. IPC チャネル一覧 (`mme:<resource>:<verb>`)
 
@@ -87,8 +88,8 @@ src/
 | `mme:dialog:saveFile` | Renderer→Main | 保存ダイアログ |
 | `mme:dialog:expandPaths` | Renderer→Main | D&D されたパス群を audio ファイルへ展開 (深さ 3 / symlink skip) |
 | `mme:track:load` / `loadMany` / `save` | Renderer→Main | core への単発 / バッチ読み込み / 書き込み |
-| `mme:file:readBytes` / `writeBytes` | Renderer→Main | 単発バイナリ I/O (ピクチャ / 歌詞ファイル) |
-| `mme:formatSupport:list` | Renderer→Main | フォーマットごとの編集可能フィールド一覧 |
+| `mme:file:readBytes` / `writeBytes` | Renderer→Main | 単発バイナリ I/O (ピクチャ / 歌詞ファイル / chapter の時刻付きテキストの Export) |
+| `mme:formatSupport:list` | Renderer→Main | フォーマットごとの編集可能フィールド一覧。chapter の可否・残るフィールド・上限は core の `getChapterSupport` から組み立てる |
 | `mme:settings:get` / `set` | Renderer→Main | 永続設定の取得 / patch |
 | `mme:menu:setState` | Renderer→Main | dirty / recent / theme / columns をメニューへ反映 |
 | `mme:menu:action` | Main→Renderer | ネイティブ メニュー押下を Renderer に流す |
@@ -130,6 +131,17 @@ sequenceDiagram
 
 `mme:track:save` は **直列** に流します。core 内部の writeMetadata が IO バインドであることと、書き込み失敗時のロールバック判断を Renderer 側で簡潔にするためです。並列化は今後の最適化候補 (Phase 7 plan の "v1 で入れない" 参照)。
 
+### chapter の保存 (v1.3)
+
+chapter は Chapters ダイアログ (`components/app/ChaptersDialog/`) で編集します。仕様は [`docs/specs/v1.3/features/gui-chapters-dialog.md`](../../specs/v1.3/features/gui-chapters-dialog.md) をマスターとします。
+
+- **開き方**: スプレッドシートの `chapters` セルをダブル クリック (フォーカス時は Enter / Space)。フォーマットが chapter を持てない場合は開かず、Toast で案内する。
+- **下書き**: ダイアログは行ごとの文字列 (`ChapterDraftRow`) を編集し、Apply のときに `features/chapters/` の純関数で検証して `ChapterInfo[]` に組み立てる。Renderer は core を import しないため、core の `normalizeChapters` と同じ規則の純関数を持ち、テストで結果を突き合わせる。
+- **編集 store**: `commitChapters` が行の chapter を差し替える。`isTrackDirty` は chapter も比較する (`areChaptersEqual`)。
+- **保存要求**: `saveDirtyRows` は、**chapter が origin と異なる行だけ** `chapters` を `mme:track:save` に含める。tag だけを編集した保存では chapter を送らないため、他のツールが書いた chapter や MP4 の chapter 画像に触れない。
+- **chapter 画像の上書き**: chapter 画像を持つ MP4 (`Warning` の `mp4-chapter-pictures`) では、ダイアログのチェックボックスを入れるまで Apply できない。許可は行ごとに保持し、chapter を変えた行にだけ `overwriteChapterPictures: true` を載せる。Main の `onSaveTrack` は `=== true` のときだけ core へ渡す。
+- **Import / Export**: 時刻付きテキスト (CLI の `--text` と同じ形式) を読み書きする。Import は file input で選んだファイルだけを読み、Export は `mme:dialog:saveFile` が返したパスへ `mme:file:writeBytes` で書く。
+
 ## 6. 設定ファイル (`<userData>/settings.json`)
 
 `src/main/settings/` が単独で管理します。
@@ -146,7 +158,7 @@ sequenceDiagram
 - **メニュー**: `buildAppMenu(state, locale)` は **純関数** で `MenuTemplate` を返します。`installAppMenu` が `Menu.buildFromTemplate` への変換と `click → mme:menu:action` 配線を担当。`menuController` が動的 state を保持し、Renderer の `mme:menu:setState` で再構築します。
 - **D&D**: Renderer は `useDragAndDrop` で `dragover` / `drop` を捕捉。`webUtils.getPathForFile` で File → 絶対パスを得たあと `mme:dialog:expandPaths` で Main 側に展開させます。深さ制限 3、symlink skip、拡張子フィルタ。
 - **テーマ**: `AppSettings.theme` (`light` / `dark` / `system`) と `prefers-color-scheme` を `useTheme` が合成し、`document.documentElement` に `light` / `dark` クラスを付与。Tailwind の dark variant がそのまま効きます。
-- **i18n**: `src/main/locales/{en,ja}.ts` のフラット辞書 + `t(key, locale)` ルックアップ。i18next 等は不採用 (キー数が少ないため自前で十分)。Renderer は `useLocale` 経由でアクセス。
+- **i18n**: `src/shared/locales/{en,ja}.ts` のフラット辞書 + `t(key, locale)` ルックアップ。i18next 等は不採用 (キー数が少ないため自前で十分)。Renderer は `useLocale` 経由でアクセス。
 
 ## 8. 致命的例外と Logging
 

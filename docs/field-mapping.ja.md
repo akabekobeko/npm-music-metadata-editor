@@ -79,10 +79,35 @@
 - Content Description Object の 4 フィールド (`title` / `author` / `copyright` / `description`) は Extended Content Description Object の同名フィールドより **後勝ち** (= Content Description が最終的に上書き)。これは Windows Media Player / ATL.NET の挙動に揃えた。
 - `WM/SharedUserRating` は 0..99 整数を `[0, 1]` に正規化して `rating` に格納。
 
+## チャプター
+
+`Track.chapters` (`ChapterInfo[]`) は次のフォーマットで読み書きできます。WMA と APE はチャプターを持てません。同じ情報は実行時に `getChapterSupport(format)` で取得できます。
+
+| `ChapterInfo` フィールド | ID3v2 (MP3 / WAV / AIFF) | MP4 — Nero (`moov.udta.chpl`) | MP4 — QuickTime (chapter 用 text track) | Vorbis Comment (FLAC / Ogg Vorbis / Opus) |
+| --- | --- | --- | --- | --- |
+| `startMs` | `CHAP` の開始時刻 | 開始時刻 (100 ns 単位) | sample の開始 (先頭の chapter は 0 として読まれる) | `CHAPTER<nnn>` (`HH:MM:SS.mmm`) |
+| `endMs` | `CHAP` の終了時刻 | — (読み取り時に補完) | sample の長さ | — (読み取り時に補完) |
+| `title` | sub-frame の `TIT2` | title (255 バイトまで) | text sample | `CHAPTER<nnn>NAME` |
+| `url` | sub-frame の `WXXX` | — | — | `CHAPTER<nnn>URL` |
+| `picture` | sub-frame の `APIC` | — | — (ファイルに既にある画像は保護する。下記参照) | — |
+| `subChapters` | 入れ子の `CTOC` から読む。書き込みは平坦化 (下記参照) | — (平坦化) | — (平坦化) | — (平坦化) |
+| `id` | Element ID (保持) | 生成 (`chp1`、`chp2`、…) | 生成 (`chp1`、`chp2`、…) | キーの番号 (`CHAPTER001` なら `"001"`) |
+| 件数の上限 | 255 (子を含む。超えるとエラー) | 255 | なし (読み取りは 10,000) | 999 |
+
+### チャプターの補足
+
+- `—` のフィールドは、書き込み時にエラーなしで落とします。`endMs` がない形式では、読み取り時に次の chapter の開始時刻 (最後の chapter は曲の長さ) で補います。
+- **MP4** は常に 2 形式の両方を書きます。読み取りは QuickTime を優先し、Nero のほうが件数が多いときだけ Nero を使います。両者が食い違う場合は、採用した形式を示す `Warning` (`mp4-chapter-mismatch`) を付けます。M4B は `mp4` / `m4a` として解決され、同じ経路を通ります。
+- **MP4 の chapter 画像** は読みません。chapter 画像の track を持つファイルには `Warning` (`mp4-chapter-pictures`) を付けます。chapter を書き換えると画像が失われるため、`overwriteChapterPictures: true` を渡さない限り `MmeError` (`chapter-pictures-present`) を投げます。
+- **Vorbis Comment** のキーは `^CHAPTER(\d{1,3})(NAME|URL)?$` (大文字と小文字を区別しない) に合うものです。読み取りは 000 始まりの番号も受け付け、書き込みは 001 始まりで振り直します。時刻は `HH:MM:SS.mmm`、`MM:SS.mmm`、小数点の `,` を受け付け、書き込みは常に `HH:MM:SS.mmm` です。
+- **ID3v2** は、入れ子の `CTOC` の階層を `subChapters` として読みますが、階層は書きません。親と子をすべて `CHAP` として書き、1 つの最上位 `CTOC` にまとめるため、読み直すと平坦な一覧になります。この `CTOC` に入るのは 255 件までで、子を含めてそれより多い chapter を書くと `MmeError` (`invalid-tag`) になります。`getChapterSupport` は ID3v2 でも `subChapters` を挙げ、`maxCount` を返しません (issue #137)。
+- 階層 (`subChapters`) を ID3v2 以外へ書くと、葉の chapter だけが残ります。
+- `WriteOptions.chapters` を省略すると、どのフォーマットでもファイルの chapter に触れません。他のツールが書いた chapter もそのまま残ります。
+
 ## TagData にマップされない情報
 
 - `Track.pictures` (`PictureInfo[]`) … APIC (ID3v2) / METADATA_BLOCK_PICTURE (Vorbis Comment) / `covr` (MP4) / WAV `id3 ` chunk 内 APIC 等
-- `Track.chapters` (`ChapterInfo[]`) … `CHAP` / `CTOC` (ID3v2) を中心に処理
+- `Track.chapters` (`ChapterInfo[]`) … `CHAP` / `CTOC` (ID3v2)、Nero の `chpl` と QuickTime の chapter track (MP4)、`CHAPTERxxx` (Vorbis Comment)。[チャプター](#チャプター) を参照
 - `Track.lyrics` (`LyricsInfo`) … `USLT` / `SYLT` (ID3v2)、Vorbis Comment の `LYRICS` (将来対応予定)
 - `Track.additionalFields` (`Record<string, string>`) … format-native だが `TagData` 名前空間に載せない値を保持する場所
 - `Track.warnings` (`Warning[]`) … 部分的破損や未対応フィーチャーの非致命的な diagnostics

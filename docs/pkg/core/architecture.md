@@ -212,7 +212,7 @@ sequenceDiagram
 - **タグ部分のみ差し替え、音声フレームは無加工**。FLAC / MP4 などはパディングや atom 構造を保つように再構築します。
 - `WriteOptions.tag` は `TagPatch` 型で、フィールドごとに **`undefined` = 既存値を保持 / `null` = 削除 / `""` (文字列のみ) = 削除** の 3 状態を取ります。判定は `src/utils/tagPatch/` の `hasTagValue` / `isClearedValue` に集約し、再構築型 writer (ID3v2 / ASF / RIFF INFO / AIFF native) は `applyTagPatch` で既存タグへ合成、保持型 writer (Vorbis Comment / APE / MP4 ilst) は managed key を落とすことで削除を表現します。MP4 は値を持たない atom (tombstone) を `mergeIlstAtoms` に渡して既存 atom を除去します。`(number, total)` 対を 1 エントリーに持つ形式では `fillNumberPairs` で相方を既存値から補完します。
 - `WriteOptions.pictures` / `chapters` / `lyrics` は **省略時は既存値を保持**、配列を渡すと **丸ごと差し替え** という二択モデルです。
-- `saveTrack` はファイルへの書き戻し / Buffer 戻り値の使い分けを担当します。プロセスの **一時ファイル + rename** はファイル形式によって writer 側が担当します。
+- `saveTrack` はファイルへの書き戻し / Buffer 戻り値の使い分けを担当します。出力はすべてメモリー上で組み立ててから `writeFile` で書くため、検証やパースに失敗した場合はファイルに触れません。**一時ファイル + rename による atomic な置き換えは core では行いません**。必要な呼び出し側が担当します (CLI は `writeAtomic` で行っています)。
 
 ## 6. フォーマット レジストリー
 
@@ -235,9 +235,28 @@ sequenceDiagram
 - `apicToPicture` / `pictureToApic` ↔ ID3v2 APIC frame
 - `flacPictureToPicture` / `pictureToFlacPicture` ↔ FLAC PICTURE block
 - `chapToChapter` / `chapterToChap` ↔ ID3v2 CHAP frame
+- `vorbisCommentToChapters` / `chaptersToVorbisComment` ↔ Vorbis Comment の `CHAPTERxxx`
 - `usltToLyrics` / `lyricsToUslt` ↔ ID3v2 USLT frame
 
 新しい変換ルールを追加するときは converter を 1 ファイル 1 関数で増やし、テスト (`*.test.ts`) を併置します (`docs/rules/code-style.md`)。
+
+### chapter (v1.3)
+
+`ChapterInfo` の型は v1.2 のままで、読み書きできるフォーマットを ID3v2 から MP4 と Vorbis Comment に広げました。設計の詳細は [`docs/specs/v1.3/`](../../specs/v1.3/README.md) をマスターとします。
+
+| フォーマット | 保存先 | 実装 |
+| --- | --- | --- |
+| MP3 / WAV / AIFF | ID3v2 の `CHAP` / `CTOC` | `src/extras/chapter/converters/` (`chapToChapter` など) |
+| FLAC / Ogg Vorbis / Opus | Vorbis Comment の `CHAPTERxxx` / `CHAPTERxxxNAME` / `CHAPTERxxxURL` | `src/extras/chapter/converters/` (`vorbisCommentToChapters` / `chaptersToVorbisComment`)、`src/extras/vorbisCommentExtras/isChapterKey.ts` |
+| MP4 / M4A / M4B | Nero の `moov.udta.chpl` と QuickTime の chapter 用 text track | `src/extras/mp4Extras/` |
+| WMA / APE | なし | — |
+
+- **モデル**: `src/extras/chapter/` に、フォーマットに依らない `normalizeChapters` (並べ替え、`endMs` と `id` の補完) と `getChapterSupport` (フォーマットごとに残るフィールドと上限) を置き、`src/mme.ts` から公開します。CLI と GUI はこの 2 つで入力の補完と案内を行います。
+- **書き込み前の検証**: `options.chapters` を受け取った writer は、時刻が有限で 0 以上、`endMs >= startMs` であることを検査し、違反は `MmeError` にします。フォーマットが持てないフィールドと上限を超えた件数は、エラーにせず落とします (ID3v2 だけは、子を含めて 255 件を超えると `invalid-tag` になります)。階層 (`subChapters`) は、ID3v2 以外では葉の chapter だけに平坦化します。ID3v2 は入れ子の `CTOC` を読めますが、書き込みでは親と子をすべて `CHAP` として並べ、1 つの最上位 `CTOC` にまとめます (issue #137)。
+- **MP4 の読み取り**: Nero と QuickTime の両方を読み、QuickTime を優先します (Nero のほうが件数が多いときだけ Nero)。sample table (`stts` / `stsc` / `stsz` / `stco` / `co64`) のエントリー数、sample の位置と長さは外部入力として扱い、payload やファイルの大きさを超える値は chapter なしとして `Warning` を返します。例外は投げません。
+- **MP4 の書き込み**: 常に 2 形式を書きます。QuickTime の sample は最初の `mdat` の先頭に挿入し、複数箇所の大きさの変化を `stco` / `co64` にまとめて補正します。ファイルと同じ chapter が渡された場合は書き直しません。
+- **chapter 画像の保護**: MP4 の chapter 画像は読みません。画像の track があるファイルには `Warning` (`MP4_CHAPTER_PICTURES_WARNING_CODE`) を付け、chapter の書き換えは `overwriteChapterPictures: true` がない限り `MmeError` (`chapter-pictures-present`) で拒否します。
+- **既存 chapter の保持**: `options.chapters` を省略した書き込みは、どのフォーマットでも chapter に触れません。他のツールが書いた `chpl`、chapter track、`CHAPTERxxx` はそのまま残ります。
 
 ## 8. エラーと警告
 

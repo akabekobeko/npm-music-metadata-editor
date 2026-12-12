@@ -83,6 +83,14 @@ sample の範囲は chapter track の sample table から求めるため、壊�
 
 残す track の chunk の範囲は `stco` / `co64`、`stsc`、`stsz` (または `stz2`) から求めます。大きさを求められない chunk は、ファイルの末尾まで続くものとして扱います。その chunk の先頭より後ろを変更する書き込みは、安全を確かめられないため拒否します。sample を 1 つも持たない track の chunk は空として扱います。
 
+この検査が見るのは、各 track の `stbl` 直下にある chunk offset 表 1 つだけです。それ以外の場所に表があると、track の本当のデータの位置を見落とします。そのため `mdat` の中を変更する書き込みでは、次のファイルも拒否します (v1.3.0 の security review での修正)。
+
+- 残す track の `stbl` に `stco` / `co64` が 2 つ以上ある
+- sample を持つ残す track の `stbl` に `stco` / `co64` がない
+- track の `stbl` 直下以外の場所に `stco` / `co64` がある (同じ `trak` の 2 つ目の `mdia` / `minf` / `stbl`、`moov` 直下、`udta` の下、2 つ目の `moov`、top level、取り除く chapter track の中の入れ子)
+
+atom として解析しない場所 (container として扱わない atom の中) に置かれた表は見つけられません。その表を使う reader がある場合の扱いは、security review の記録に残しています。
+
 ### trak の中身
 
 ATL.NET が書く内容にあわせます。
@@ -198,6 +206,7 @@ chapter を書き換える前に、既存のものを次のとおり取り除き
 - chapter 画像の track を持つファイル: オプションなしで拒否されファイルが変わらない、オプションありで画像の track が消える、`chapters` 未指定では画像が残る
 - sample が連続していないファイルで拒否される
 - chapter track の sample が音声の chunk や画像の sample と重なるファイルで拒否される
+- chunk offset 表が track の `stbl` 直下以外にあるファイル、1 つの `stbl` に 2 つあるファイルで拒否される
 - 音声の sample が挿入後も正しい位置を指す (補正前後で各 chunk の先頭のバイト列が一致する)
 - 書いたファイルを外部の reader が読めること (下の「外部の reader での確認」)
 

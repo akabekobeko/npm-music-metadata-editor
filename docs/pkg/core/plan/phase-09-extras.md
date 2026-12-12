@@ -31,6 +31,7 @@
 - `ChapterInfo` 型: `start`、`end`、`title`、`url`、`subChapters?`
 - ID3v2 CHAP / CTOC の read / write
 - MP4 nero/quicktime chapter atoms (`chap` 参照) は Phase 9 では **読み込みのみ** とし、書き込みは Phase 10 でユース ケースが固まった段階で再評価
+  - **注記 (v1.3)**: この計画は実施されず、v1.2 までの MP4 は chapter の読み取りも書き込みもできませんでした。MP4 (Nero / QuickTime) と Vorbis Comment の chapter の読み書きは v1.3 で実装しています ([`docs/specs/v1.3/`](../../../specs/v1.3/README.md))。本ページは当時の計画として残します
 
 ### 公開 API への組み込み
 

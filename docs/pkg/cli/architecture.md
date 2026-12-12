@@ -82,7 +82,7 @@ flowchart LR
 | `mme read <file>` | タグ全体を読み出す (JSON / pretty / 単一フィールド) | `loadTrack` (ファイル) / `readMetadata` (`--stdin`) |
 | `mme write <file>` | タグ フラグ / JSON / `--tag-file` で部分書き換え | `saveTrack` (ファイル) / `writeMetadata` (`--stdin --output -`) |
 | `mme picture <verb>` | 埋め込み画像の取り出し / 設定 / クリア | `loadTrack` + `saveTrack` |
-| `mme chapter <verb>` | 章 (ID3 CHAP / MP4 chap) の操作 | `loadTrack` + `saveTrack` |
+| `mme chapter <verb>` | chapter の一覧 / 設定 / クリア。対象は ID3v2 (`CHAP` / `CTOC`)、MP4 (Nero / QuickTime)、Vorbis Comment (`CHAPTERxxx`)。入出力は JSON と時刻付きテキスト | `loadTrack` + `saveTrack`、`normalizeChapters`、`getChapterSupport` |
 | `mme lyrics <verb>` | 歌詞 (text / LRC / JSON) の操作 | `loadTrack` + `saveTrack` |
 
 各サブコマンドの仕様は [`plan/`](plan/) のフェーズ別 Markdown をマスターとします。
@@ -153,7 +153,7 @@ flowchart LR
 | `0` | `Success` | 正常終了 |
 | `1` | `Failure` | 未分類 / `MmeError` で未マップのコード |
 | `2` | `Usage` | commander の引数エラー、`--quiet` + `--verbose` |
-| `3` | `UnsupportedFormat` | `MmeError.code === "unsupported-format"` |
+| `3` | `UnsupportedFormat` | `MmeError.code === "unsupported-format"`。v1.3 以降は、フォーマットがコマンドの書き込む内容を持てない場合 (WMA / APE への `mme chapter set`) も含む |
 | `4` | `IoError` | ファイル / stream I/O 失敗 |
 | `5` | `InvalidTag` | `MmeError.code === "invalid-tag"` |
 
