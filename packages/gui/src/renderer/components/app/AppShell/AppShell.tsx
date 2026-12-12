@@ -19,7 +19,7 @@ import { useAppShell } from "./useAppShell.js";
  * arranges JSX. Sibling concerns are colocated in the `AppShell/` directory:
  * sub-components (`Header`, `EmptyState`, `StatusBar`, `SavingDialog`,
  * `ActiveDialogs`) are private to AppShell, while `Spreadsheet` /
- * `PicturesDialog` / `LyricsDialog` remain in their own feature directories.
+ * `PicturesDialog` / `LyricsDialog` / `ChaptersDialog` remain in their own feature directories.
  *
  * @returns The composed application UI.
  */
@@ -57,6 +57,7 @@ export function AppShell() {
               columnWidths={columns.columnWidths}
               onOpenPictures={dialogs.openPictures}
               onOpenLyrics={dialogs.openLyrics}
+              onOpenChapters={dialogs.openChapters}
               onCommit={grid.onCommit}
               onPaste={grid.onPaste}
               onUndo={grid.onUndo}

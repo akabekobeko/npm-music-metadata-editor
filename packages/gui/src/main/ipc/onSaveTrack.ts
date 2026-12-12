@@ -15,6 +15,10 @@ import { toIpcError } from "./utils/toIpcError.js";
  *   which iterates serially.
  * - Pictures / chapters / lyrics are forwarded as-is when present; omitting
  *   them preserves the on-disk values (see `WriteOptions` in core).
+ * - `overwriteChapterPictures` is forwarded only when it is exactly `true`,
+ *   so nothing but an explicit permission lets core remove the chapter
+ *   pictures of an MP4 file. Without it core rejects the chapter write and
+ *   the rejection comes back as this row's error.
  * - `warnings` is currently always empty; the caller surfaces the warnings
  *   that come back through the post-save `loadMany`.
  *
@@ -38,6 +42,7 @@ export const onSaveTrack = async (
       tag: request.tag,
       ...(request.pictures !== undefined ? { pictures: request.pictures } : {}),
       ...(request.chapters !== undefined ? { chapters: request.chapters } : {}),
+      ...(request.overwriteChapterPictures === true ? { overwriteChapterPictures: true } : {}),
       ...(request.lyrics !== undefined ? { lyrics: request.lyrics } : {}),
     });
     await writeFile(request.filePath, Buffer.from(bytes));

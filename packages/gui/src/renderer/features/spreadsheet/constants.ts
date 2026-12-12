@@ -141,7 +141,8 @@ export const COLUMN_REGISTRY: Readonly<Record<ColumnId, ColumnDefinition>> = {
     id: "chapters",
     title: "Chapters",
     width: 80,
-    editable: "never",
+    editable: "modal",
+    selectable: "cell-only",
     readValue: (row) => (row.track.chapters.length === 0 ? undefined : row.track.chapters.length),
   },
 

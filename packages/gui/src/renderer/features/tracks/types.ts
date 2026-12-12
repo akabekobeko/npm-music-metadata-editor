@@ -22,6 +22,13 @@ export type TrackRow = {
   readonly origin: Track;
   /** `true` when `track` differs from `origin`. */
   readonly dirty: boolean;
+  /**
+   * Set when the user allowed, in the Chapters dialog, the chapter pictures
+   * of the file to be removed by the next save. Sent as
+   * `overwriteChapterPictures` together with the edited chapters, and dropped
+   * when the row is reverted or reloaded.
+   */
+  readonly overwriteChapterPictures?: true;
   /** Sticky save failure from the previous Save All run, when any. */
   readonly saveError?: IpcError;
 };

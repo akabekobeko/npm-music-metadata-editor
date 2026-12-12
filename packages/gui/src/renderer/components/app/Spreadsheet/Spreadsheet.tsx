@@ -24,6 +24,8 @@ export type SpreadsheetProps = {
   readonly onOpenPictures: (row: TrackRow) => void;
   /** Open the lyrics editor dialog for the given row. */
   readonly onOpenLyrics: (row: TrackRow) => void;
+  /** Open the chapters editor dialog for the given row. */
+  readonly onOpenChapters: (row: TrackRow) => void;
   /** Forward a single-cell edit to the host's edit store. */
   readonly onCommit: (args: CommitArgs) => void;
   /** Apply a clipboard paste against the current selection. */
@@ -57,6 +59,7 @@ export function Spreadsheet({
   columnWidths,
   onOpenPictures,
   onOpenLyrics,
+  onOpenChapters,
   onCommit,
   onPaste,
   onUndo,
@@ -115,6 +118,7 @@ export function Spreadsheet({
           onCancelEditor={cancelEditor}
           onOpenPictures={onOpenPictures}
           onOpenLyrics={onOpenLyrics}
+          onOpenChapters={onOpenChapters}
         />
       </table>
     </div>

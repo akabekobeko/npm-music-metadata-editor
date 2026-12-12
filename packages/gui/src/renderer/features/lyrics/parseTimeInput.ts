@@ -1,19 +1,52 @@
 /**
- * Parse a `mm:ss(.SSS)?` string typed into the synchronized-tab time cell.
+ * Read the fraction digits of a time as milliseconds.
+ *
+ * @param fraction - Up to three digits after the separator; may be empty.
+ * @returns Milliseconds (`"5"` is 500, `"05"` is 50).
+ */
+const fractionToMs = (fraction: string): number =>
+  fraction === "" ? 0 : Number.parseInt(`${fraction}000`.slice(0, 3), 10);
+
+/**
+ * Parse a time typed into a time cell: the synchronized-lyrics tab and the
+ * Chapters dialog.
+ *
+ * Accepted forms:
+ *
+ * - `h:mm:ss(.SSS)?` — hours of any width, minutes and seconds up to 59.
+ * - `mm:ss(.SSS)?` — minutes are unconstrained on the high end so very long
+ *   files can be written without an hour part; seconds up to 59.
+ * - `ss(.SSS)?` — bare seconds.
  *
  * Returns `null` for unparseable inputs so the caller can flag the row as
- * invalid without crashing the form. Seconds and milliseconds are clamped to
- * the natural ranges `[0, 59]` / `[0, 999]`; minutes are unconstrained on
- * the high end so very long files (podcast chapter timestamps) can be
- * represented.
+ * invalid without crashing the form.
  *
- * @param input - Raw time text (`"01:23.500"`, `"01:23"`, `"83.500"`).
+ * `mm:ss:SSS`, with a colon before a three-digit fraction, is still read as
+ * minutes, seconds and milliseconds. With one or two digits after the second
+ * colon the input is `h:mm:ss`.
+ *
+ * @param input - Raw time text (`"1:02:03.500"`, `"01:23.500"`, `"01:23"`,
+ *   `"83.500"`).
  * @returns Time offset in milliseconds, or `null` on parse failure.
  */
 export const parseTimeInput = (input: string): number | null => {
   const trimmed = input.trim();
   if (trimmed === "") {
     return null;
+  }
+
+  const hourMatch = /^(\d+):(\d{1,2}):(\d{1,2})(?:\.(\d{1,3}))?$/.exec(trimmed);
+  if (hourMatch !== null) {
+    const hours = Number.parseInt(hourMatch[1] ?? "0", 10);
+    const minutes = Number.parseInt(hourMatch[2] ?? "0", 10);
+    const seconds = Number.parseInt(hourMatch[3] ?? "0", 10);
+    if (minutes > 59 || seconds > 59) {
+      return null;
+    }
+
+    return (
+      hours * 3_600_000 + minutes * 60_000 + seconds * 1_000 + fractionToMs(hourMatch[4] ?? "")
+    );
   }
 
   const colonMatch = /^(\d+):(\d{1,2})(?:[.:](\d{1,3}))?$/.exec(trimmed);
@@ -24,17 +57,13 @@ export const parseTimeInput = (input: string): number | null => {
       return null;
     }
 
-    const fraction = colonMatch[3] ?? "";
-    const ms = fraction === "" ? 0 : Number.parseInt(`${fraction}000`.slice(0, 3), 10);
-    return minutes * 60_000 + seconds * 1_000 + ms;
+    return minutes * 60_000 + seconds * 1_000 + fractionToMs(colonMatch[3] ?? "");
   }
 
   const plain = /^(\d+)(?:[.:](\d{1,3}))?$/.exec(trimmed);
   if (plain !== null) {
     const seconds = Number.parseInt(plain[1] ?? "0", 10);
-    const fraction = plain[2] ?? "";
-    const ms = fraction === "" ? 0 : Number.parseInt(`${fraction}000`.slice(0, 3), 10);
-    return seconds * 1_000 + ms;
+    return seconds * 1_000 + fractionToMs(plain[2] ?? "");
   }
 
   return null;

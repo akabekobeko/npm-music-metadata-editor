@@ -1,7 +1,8 @@
-import type { IpcError, LyricsInfo, PictureInfo, TagData } from "@mme/ipc";
+import type { ChapterInfo, IpcError, LyricsInfo, PictureInfo, TagData } from "@mme/ipc";
 import { type Dispatch, useReducer } from "react";
 import type { TrackRow } from "../tracks/types.js";
 import { revertRow } from "./revertRow.js";
+import { setChapters } from "./setChapters.js";
 import { setLyrics } from "./setLyrics.js";
 import { setPictures } from "./setPictures.js";
 import { setTagValue } from "./setTagValue.js";
@@ -57,6 +58,16 @@ export type EditAction =
       readonly filePath: string;
       /** Replacement lyrics, or `undefined` to clear them. */
       readonly lyrics: LyricsInfo | undefined;
+    }
+  /** Commit the result of the chapters dialog for one row. */
+  | {
+      readonly type: "commitChapters";
+      /** Row identified by absolute path. */
+      readonly filePath: string;
+      /** Replacement chapter list. */
+      readonly chapters: readonly ChapterInfo[];
+      /** Whether the user allowed the file's chapter pictures to be removed. */
+      readonly overwriteChapterPictures: boolean;
     }
   /** Revert one row's track to its origin snapshot. */
   | { readonly type: "revert"; readonly filePath: string }
@@ -159,6 +170,16 @@ export const editReducer = (state: EditState, action: EditAction): EditState => 
   if (action.type === "commitLyrics") {
     const nextRows = state.rows.map((row) =>
       row.filePath === action.filePath ? setLyrics({ row, lyrics: action.lyrics }) : row,
+    );
+    return transitionRows(state, nextRows);
+  }
+
+  if (action.type === "commitChapters") {
+    const { chapters, overwriteChapterPictures } = action;
+    const nextRows = state.rows.map((row) =>
+      row.filePath === action.filePath
+        ? setChapters({ row, chapters, overwriteChapterPictures })
+        : row,
     );
     return transitionRows(state, nextRows);
   }

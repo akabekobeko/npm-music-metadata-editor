@@ -1,3 +1,4 @@
+import { getChapterSupport } from "@akabeko/music-metadata-editor";
 import type { AudioFormat, FormatSupportEntry, TagData } from "../types.js";
 
 /**
@@ -41,16 +42,15 @@ const COMMON_TAG_FIELDS: ReadonlyArray<keyof TagData> = [
 /**
  * Per-format capability flags.
  *
- * `pictures` / `chapters` / `lyrics` are the binary toggles consumed by the
- * matrix. `tagFields` lets a format opt out of fields the COMMON list assumes
+ * `pictures` / `lyrics` are the binary toggles consumed by the matrix.
+ * Chapter support is not listed here: it comes from core's
+ * `getChapterSupport`, so the matrix follows the library as it grows. `tagFields` lets a format opt out of fields the COMMON list assumes
  * — currently only used to drop fields that have no idiomatic mapping in a
  * given container.
  */
 type FormatCapability = {
   /** Whether the format can carry embedded pictures. */
   readonly pictures: boolean;
-  /** Whether the format can carry chapter markers. */
-  readonly chapters: boolean;
   /** Whether the format can carry lyrics. */
   readonly lyrics: boolean;
   /**
@@ -70,17 +70,26 @@ type FormatCapability = {
  * so any divergence with a future core release surfaces as a visible diff.
  */
 const CAPABILITIES: Readonly<Record<AudioFormat, FormatCapability>> = {
-  mp3: { pictures: true, chapters: true, lyrics: true, pictureKind: true },
-  flac: { pictures: true, chapters: false, lyrics: true, pictureKind: true },
-  mp4: { pictures: true, chapters: true, lyrics: true, pictureKind: false },
-  m4a: { pictures: true, chapters: true, lyrics: true, pictureKind: false },
-  ogg: { pictures: true, chapters: false, lyrics: true, pictureKind: true },
-  opus: { pictures: true, chapters: false, lyrics: true, pictureKind: true },
-  wav: { pictures: true, chapters: true, lyrics: true, pictureKind: true },
-  aiff: { pictures: true, chapters: true, lyrics: true, pictureKind: true },
-  wma: { pictures: true, chapters: false, lyrics: true, pictureKind: true },
-  ape: { pictures: true, chapters: false, lyrics: true, pictureKind: true },
+  mp3: { pictures: true, lyrics: true, pictureKind: true },
+  flac: { pictures: true, lyrics: true, pictureKind: true },
+  mp4: { pictures: true, lyrics: true, pictureKind: false },
+  m4a: { pictures: true, lyrics: true, pictureKind: false },
+  ogg: { pictures: true, lyrics: true, pictureKind: true },
+  opus: { pictures: true, lyrics: true, pictureKind: true },
+  wav: { pictures: true, lyrics: true, pictureKind: true },
+  aiff: { pictures: true, lyrics: true, pictureKind: true },
+  wma: { pictures: true, lyrics: true, pictureKind: true },
+  ape: { pictures: true, lyrics: true, pictureKind: true },
 };
+
+/**
+ * Formats whose first chapter is read back as starting at zero.
+ *
+ * MP4 writes a QuickTime chapter track next to the Nero list, and a track
+ * covers the timeline from its start, so a first chapter that begins later is
+ * stretched back to zero. Core's `getChapterSupport` does not describe this.
+ */
+const FIRST_CHAPTER_AT_ZERO_FORMATS: ReadonlySet<AudioFormat> = new Set(["mp4", "m4a"]);
 
 /**
  * Static {@link AudioFormat} ordering for {@link buildFormatSupportMatrix}.
@@ -113,11 +122,18 @@ const FORMAT_ORDER: readonly AudioFormat[] = [
 export const buildFormatSupportMatrix = (): readonly FormatSupportEntry[] =>
   FORMAT_ORDER.map((format) => {
     const capability = CAPABILITIES[format];
+    const chapters = getChapterSupport(format);
     return {
       format,
       writableTagFields: capability.tagFields ?? COMMON_TAG_FIELDS,
       supportsPictures: capability.pictures,
-      supportsChapters: capability.chapters,
+      supportsChapters: chapters.supported,
+      chapterFields: [...chapters.fields],
+      ...(chapters.maxCount === undefined ? {} : { maxChapters: chapters.maxCount }),
+      ...(chapters.cappedCopy === undefined
+        ? {}
+        : { chapterCappedCopy: { ...chapters.cappedCopy } }),
+      firstChapterStartsAtZero: chapters.supported && FIRST_CHAPTER_AT_ZERO_FORMATS.has(format),
       supportsLyrics: capability.lyrics,
       supportsPictureKind: capability.pictureKind,
     };

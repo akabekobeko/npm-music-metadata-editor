@@ -1,3 +1,4 @@
+import { ChaptersDialog } from "../ChaptersDialog/ChaptersDialog";
 import { LyricsDialog } from "../LyricsDialog/LyricsDialog";
 import { PicturesDialog } from "../PicturesDialog/PicturesDialog";
 import type { DialogState } from "./useDialogState.js";
@@ -11,7 +12,7 @@ export type ActiveDialogsProps = {
 };
 
 /**
- * Mount the Pictures or Lyrics modal that matches the current dialog state.
+ * Mount the Pictures, Lyrics or Chapters modal that matches the current dialog state.
  *
  * Conditional mount (rather than always-mounted with `open={...}`) keeps the
  * dialog contents free to maintain heavy local draft state without burning
@@ -20,10 +21,11 @@ export type ActiveDialogsProps = {
  * `DialogTrigger` doesn't compose; we own the `active` state in the parent.
  *
  * @param props - Dialog state plus notify sink.
- * @returns Either a `<PicturesDialog>`, `<LyricsDialog>`, or `null`.
+ * @returns A `<PicturesDialog>`, `<LyricsDialog>`, `<ChaptersDialog>`, or `null`.
  */
 export function ActiveDialogs({ state, notify }: ActiveDialogsProps) {
   const { active, activeRow, close, applyPictures, applyLyrics, pictureKindEditable } = state;
+  const { applyChapters, chaptersContext } = state;
 
   if (active === null || activeRow === null) {
     return null;
@@ -36,6 +38,22 @@ export function ActiveDialogs({ state, notify }: ActiveDialogsProps) {
         initialPictures={activeRow.track.pictures}
         kindEditable={pictureKindEditable}
         onApply={applyPictures}
+        onClose={close}
+        onNotify={notify}
+      />
+    );
+  }
+
+  if (active.kind === "chapters") {
+    return (
+      <ChaptersDialog
+        filePath={activeRow.filePath}
+        initialChapters={activeRow.track.chapters}
+        durationMs={activeRow.track.durationMs}
+        support={chaptersContext.support}
+        hasChapterPictures={chaptersContext.hasChapterPictures}
+        initialOverwritePictures={chaptersContext.overwriteAllowed}
+        onApply={applyChapters}
         onClose={close}
         onNotify={notify}
       />

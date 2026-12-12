@@ -61,6 +61,8 @@ export const saveDirtyRows = async ({
  * `omit-to-preserve` semantics on `WriteOptions`. Sending unchanged chapters
  * would make core rewrite them, which loses what it cannot write back and is
  * rejected outright for a file carrying chapter pictures.
+ * `overwriteChapterPictures` rides along with the chapters, and only for a row
+ * whose user allowed the removal in the Chapters dialog.
  *
  * @param row - Row to persist.
  * @returns A {@link SaveResult} carrying either `error` or no error.
@@ -72,7 +74,10 @@ const saveOne = async (row: TrackRow): Promise<SaveResult> => {
     pictures: row.track.pictures,
     ...(areChaptersEqual(row.track.chapters, row.origin.chapters)
       ? {}
-      : { chapters: row.track.chapters }),
+      : {
+          chapters: row.track.chapters,
+          ...(row.overwriteChapterPictures === true ? { overwriteChapterPictures: true } : {}),
+        }),
     ...(row.track.lyrics !== undefined ? { lyrics: row.track.lyrics } : {}),
   });
   return response.ok
