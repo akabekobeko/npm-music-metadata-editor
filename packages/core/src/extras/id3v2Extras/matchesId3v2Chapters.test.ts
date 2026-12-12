@@ -171,3 +171,24 @@ it("rebuilds the chapters of a v2.4 tag that is written as v2.3", async () => {
   expect(parseId3v2(updated)?.majorVersion).toBe(3);
   expect((await readMetadata(updated)).chapters).toEqual([long]);
 });
+
+it("keeps more than 255 chapters written by another tool when the track is saved unchanged", async () => {
+  const chapters: ChapterInfo[] = Array.from({ length: 300 }, (_unused, n) => ({
+    id: `c${n}`,
+    startMs: n * 1000,
+    endMs: (n + 1) * 1000,
+    title: `Chapter ${n}`,
+  }));
+  const original = await mp3With(
+    writeId3v2({
+      majorVersion: 3,
+      tag: {},
+      preserveFrames: chapters.map((chapter) => chapterToChap({ chapter, majorVersion: 3 })),
+    }),
+  );
+  const before = await readMetadata(original);
+  expect(before.chapters).toEqual(chapters);
+
+  const updated = await writeMetadata(original, { tag: { title: "T" }, chapters: before.chapters });
+  expect((await readMetadata(updated)).chapters).toEqual(chapters);
+});

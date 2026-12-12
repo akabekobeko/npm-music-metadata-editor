@@ -84,7 +84,17 @@ it("reports the flattened hierarchy and counts fields on the leaves only", () =>
       support: getChapterSupport("mp3"),
       formatName: "MP3",
     }),
-  ).toEqual([]);
+  ).toEqual(["MP3 cannot store nested chapters; 1 parent chapter dropped"]);
+});
+
+it("reports chapters past the count limit of ID3v2", () => {
+  const support = getChapterSupport("mp3");
+  expect(describeDroppedFields({ chapters: sequence(255), support, formatName: "MP3" })).toEqual(
+    [],
+  );
+  expect(describeDroppedFields({ chapters: sequence(300), support, formatName: "MP3" })).toEqual([
+    "MP3 stores at most 255 chapters; 45 not written",
+  ]);
 });
 
 it("reports chapters past the format's count limit", () => {

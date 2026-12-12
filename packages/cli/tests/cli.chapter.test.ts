@@ -151,7 +151,7 @@ it("set --json accepts a single chapter with only startMs and title", async () =
   expect(listed[0]?.endMs).toBeGreaterThanOrEqual(0);
 });
 
-it("set --json writes every chapter of a subChapters tree on ID3v2", async () => {
+it("set --json flattens subChapters to the leaves on ID3v2, with a note", async () => {
   const file = await prepare("mp3/sample.mp3");
   const children = [
     { id: "a", startMs: 0, endMs: 1000, title: "A" },
@@ -165,10 +165,11 @@ it("set --json writes every chapter of a subChapters tree on ID3v2", async () =>
 
   const set = await runCli(["chapter", "set", file, "--json", jsonPath]);
   expect(set.exitCode).toBe(ExitCode.Success);
-  expect(set.stderr).toBe(`[mme] wrote: ${file}\n`);
-  // Core's ID3v2 writer keeps the parent and its children but lists them in
-  // one flat table of contents, as it did in v1.2.
-  expect(await listChapters(file)).toEqual([parent, ...children]);
+  expect(set.stderr).toBe(
+    `[mme] note: MP3 cannot store nested chapters; 1 parent chapter dropped\n[mme] wrote: ${file}\n`,
+  );
+  // Core's ID3v2 writer lists the leaf chapters in one flat table of contents.
+  expect(await listChapters(file)).toEqual(children);
 });
 
 it("set --json flattens subChapters to the leaves on other formats, with a note", async () => {

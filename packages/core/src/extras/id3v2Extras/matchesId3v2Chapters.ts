@@ -1,6 +1,5 @@
 import type { Id3v2Tag } from "../../tags/id3v2/types.js";
 import type { ChapterInfo, PictureInfo } from "../../types.js";
-import { MAX_ID3V2_CHAPTERS } from "../chapter/constants.js";
 import { flattenChapters } from "../chapter/flattenChapters.js";
 import { readId3v2Extras } from "./readId3v2Extras.js";
 
@@ -28,7 +27,8 @@ type Args = {
  * The comparison is the one a round trip can pass: leaf chapters in the order
  * given (the writer does not sort them), by `id`, start and end (fractional
  * milliseconds dropped, as the writer does), title, url and picture, where a
- * missing title or url equals an empty one.
+ * missing title or url equals an empty one. The count limit of the writer
+ * takes no part: a tag that reads as more than 255 chapters is kept whole.
  *
  * Kept frames are written back byte for byte, and the sub-frames embedded in
  * a `CHAP` / `CTOC` are laid out differently in v2.3 and v2.4. A tag that
@@ -50,7 +50,6 @@ export const matchesId3v2Chapters = ({ tag, chapters, majorVersion }: Args): boo
   const requested = flattenChapters(chapters);
   return (
     requested.length === existing.length &&
-    requested.length <= MAX_ID3V2_CHAPTERS &&
     requested.every((chapter, index) => {
       const other = existing[index];
       return (
