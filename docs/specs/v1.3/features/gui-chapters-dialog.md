@@ -6,7 +6,8 @@ chapter を編集するダイアログと、保存までの経路の仕様です
 
 - スプレッドシートの `chapters` セルをダブル クリックで開く (Pictures / Lyrics と同じ)
 - フォーマットが chapter を持てない場合 (`supportsChapters: false`) は開かず、Toast で案内する。文言のキーは `format.unsupported.chapters`
-- `chapters` 列を `NEVER_EDITABLE_COLUMNS` から外し、`isCellWritable` は `entry.supportsChapters` を返す。未対応フォーマットのセルは無効の見た目になる
+- `chapters` 列を `NEVER_EDITABLE_COLUMNS` から外し、`isCellWritable` は `entry.supportsChapters` を返す。未対応フォーマットのセルは無効の見た目になる。見た目だけを無効にし (`aria-disabled`)、操作は受け取って上記の Toast を出す
+- セルのボタンにフォーカスがあるときは、Enter / Space でも開く
 - セルの表示は件数のまま (0 件は空)
 
 ## レイアウト
@@ -120,7 +121,7 @@ export const buildChaptersFromDraft: (args: {
 - `sourceId` のある行は、元の chapter の `id` と `picture` を引き継ぐ。ダイアログに画像の編集はないが、ID3v2 の chapter 画像を失わないため
 - 新しい行の `id` は `chp<n>` で、一覧の行が使っている `id` を避けて振る
 - 開始時刻を変えていない行は、元の `endMs` を保つ。変えた行と、その前後の行は補完し直す。前後の行が削除・追加された場合も「前後が変わった」とみなして補完し直す
-- 何も変えずに Apply した場合、組み立てた chapter は元の一覧と等しくなり、行は dirty にならない (階層つきの場合を除く)
+- 何も変えずに Apply した場合は、組み立て直さずに元の一覧をそのまま適用し、行は dirty にならない (階層つきの場合を除く)。ファイルが開始時刻順でない一覧を持っていても、編集しない限り並べ替えない
 
 ## 階層つきの chapter
 
