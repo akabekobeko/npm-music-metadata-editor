@@ -1,5 +1,6 @@
 import type { ChapterInfo, IpcError, LyricsInfo, PictureInfo, TagData } from "@mme/ipc";
 import { type Dispatch, useReducer } from "react";
+import { mergeRowsByPath } from "../tracks/mergeRowsByPath.js";
 import type { TrackRow } from "../tracks/types.js";
 import { revertRow } from "./revertRow.js";
 import { setChapters } from "./setChapters.js";
@@ -33,6 +34,8 @@ export type EditState = {
 export type EditAction =
   /** Replace the row set wholesale and clear undo history. */
   | { readonly type: "load"; readonly rows: readonly TrackRow[] }
+  /** Refresh loaded paths while retaining the live edits on untouched paths. */
+  | { readonly type: "mergeLoadedRows"; readonly rows: readonly TrackRow[] }
   /** Commit a single tag-cell edit. */
   | {
       readonly type: "commit";
@@ -136,11 +139,9 @@ const withoutSaveError = (row: TrackRow): TrackRow => {
 /**
  * Reducer for the edit slice.
  *
- * `load` is the only action that clears history — opening a fresh batch of
- * files invalidates undo because the prior rows are no longer addressable by
- * file path. Every mutation goes through {@link transitionRows} so undo
- * correctly walks back one step regardless of which action produced the
- * change.
+ * Replacing or refreshing loaded rows clears history: an old snapshot could
+ * replace newly loaded rows with stale ones. The normal edit mutations use
+ * {@link transitionRows} so undo walks back one change at a time.
  *
  * @param state - Current edit state.
  * @param action - Action to apply.
@@ -149,6 +150,13 @@ const withoutSaveError = (row: TrackRow): TrackRow => {
 export const editReducer = (state: EditState, action: EditAction): EditState => {
   if (action.type === "load") {
     return { rows: action.rows, history: [] };
+  }
+
+  if (action.type === "mergeLoadedRows") {
+    if (action.rows.length === 0) {
+      return state;
+    }
+    return { rows: mergeRowsByPath(state.rows, action.rows), history: [] };
   }
 
   if (action.type === "commit") {
