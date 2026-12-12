@@ -62,8 +62,8 @@ const checkChapter = ({ chapter, where, complete, seenIds }: CheckArgs): void =>
       throw usageError(`${where}: "endMs" must be a finite number`);
     }
 
-    if (endMs <= startMs) {
-      throw usageError(`${where}: "endMs" (${endMs}) must be greater than "startMs" (${startMs})`);
+    if (endMs < startMs) {
+      throw usageError(`${where}: "endMs" (${endMs}) must not be less than "startMs" (${startMs})`);
     }
   }
 
@@ -101,7 +101,9 @@ const checkChapter = ({ chapter, where, complete, seenIds }: CheckArgs): void =>
  * - `startMs` is a finite number, zero or positive.
  * - `id`, when given, is a non-empty string, unique among the given ids
  *   (nested chapters included).
- * - `endMs`, when given, is finite and greater than `startMs`.
+ * - `endMs`, when given, is finite and not before `startMs`. Equal values
+ *   are accepted: core closes the last chapter at its own start when the
+ *   track's duration is unknown, and `list` output must stay valid input.
  * - `title` / `url`, when given, are strings.
  * - No two top-level chapters share a `startMs`. Order is free: the list is
  *   sorted by `startMs` before it is written.

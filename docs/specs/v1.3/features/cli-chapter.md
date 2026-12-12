@@ -43,9 +43,11 @@ Nero と Vorbis Comment は `id` も終了時刻も持ちません。これら�
 | --- | --- | --- |
 | `startMs` が有限の数値 | 必須 | 必須。0 以上も検査する |
 | `id` が空でない文字列 | 必須 | 指定した場合のみ検査 |
-| `endMs` が有限で `startMs` より大きい | 必須 | 指定した場合のみ検査 |
+| `endMs` が有限で `startMs` 以上 | 必須 (`startMs` より大きい) | 指定した場合のみ検査。`startMs` と同じ値を認める |
 | `id` が一意 | 必須 | 指定したものの間で検査 |
 | `startMs` が厳密に単調増加 | 必須 | 並び順は不問。**同じ `startMs` の重複だけ** を拒否する |
+
+`endMs` が `startMs` と同じ値を認めるのは、曲の長さが分からない、または最後の chapter が曲の長さ以降に始まる場合に、`normalizeChapters` が `endMs` を `startMs` と同じ値で補うためです。`list` の出力を `set` に渡せるよう、core の書き込み時の検証 (`endMs >= startMs`) と規則を揃えます。
 
 `subChapters` を含む JSON は ID3v2 では従来どおり書けます。それ以外のフォーマットでは平坦化されます。
 

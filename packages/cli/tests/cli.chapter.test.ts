@@ -97,6 +97,28 @@ it("list output can be passed back to set --json", async () => {
   expect(await listChapters(other)).toEqual(sampleChapters);
 });
 
+it("list output stays valid input when the last chapter starts past the track's end", async () => {
+  const file = await prepare("mp3/sample.mp3");
+  const jsonPath = await writeDocument(
+    "chapters.json",
+    JSON.stringify([
+      { startMs: 0, title: "Intro" },
+      { startMs: 360_000_000, title: "Past the end" },
+    ]),
+  );
+  await runCli(["chapter", "set", file, "--json", jsonPath]);
+
+  const list = await runCli(["chapter", "list", file]);
+  const listed = JSON.parse(list.stdout) as readonly ListedChapter[];
+  expect(listed[1]).toMatchObject({ startMs: 360_000_000, endMs: 360_000_000 });
+
+  const set = await runCli(["chapter", "set", file, "--json", "-"], {
+    stdin: new Uint8Array(Buffer.from(list.stdout, "utf8")),
+  });
+  expect(set.exitCode).toBe(ExitCode.Success);
+  expect(await listChapters(file)).toEqual(listed);
+});
+
 it("set --json fills in omitted id / endMs and sorts by startMs", async () => {
   const file = await prepare("mp3/sample.mp3");
   const jsonPath = await writeDocument(

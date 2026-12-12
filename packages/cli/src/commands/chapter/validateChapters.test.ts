@@ -71,11 +71,17 @@ it("rejects duplicate ids among the given ones", () => {
   ).toThrow('chapters[2]: duplicate "id" value "dup"');
 });
 
-it.each([
-  ["equal to startMs", { startMs: 100, endMs: 100 }],
-  ["before startMs", { startMs: 200, endMs: 100 }],
-])("rejects an endMs %s", (_label, chapter) => {
-  expect(() => validateChapters([chapter])).toThrow("must be greater than");
+it("rejects an endMs before startMs", () => {
+  expect(() => validateChapters([{ startMs: 200, endMs: 100 }])).toThrow(
+    '"endMs" (100) must not be less than "startMs" (200)',
+  );
+});
+
+it("accepts an endMs equal to startMs, as core fills in for an open last chapter", () => {
+  expect(() => validateChapters([{ startMs: 100, endMs: 100 }])).not.toThrow();
+  expect(() =>
+    validateChapters([{ startMs: 0, subChapters: [{ id: "a", startMs: 100, endMs: 100 }] }]),
+  ).not.toThrow();
 });
 
 it.each([

@@ -105,7 +105,7 @@ mme chapter clear song.mp3
 
 - チャプターは `startMs` の順に並べ替えます。省略した `endMs` は次のチャプターの開始 (最後は曲の長さ)、省略した `id` は `chp<n>` になります。
 - `mme chapter list` の出力は、そのまま `set --json` に渡せます。
-- 不正な入力は引数不正 (exit code `2`) です: 負または数値でない `startMs`、同じ `startMs` の重複、`startMs` より後でない `endMs`、空または重複した `id`。
+- 不正な入力は引数不正 (exit code `2`) です: 負または数値でない `startMs`、同じ `startMs` の重複、`startMs` より前の `endMs`、空または重複した `id`。
 - `subChapters` に入れ子にしたチャプターは指定どおりに書くため、それぞれ `id` と `endMs` が必要です。ID3v2 以外のフォーマットには、最も内側のチャプターだけが残ります。
 
 ### 時刻付きテキスト

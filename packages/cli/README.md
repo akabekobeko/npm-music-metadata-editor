@@ -105,7 +105,7 @@ mme chapter clear song.mp3
 
 - Chapters are sorted by `startMs`. A missing `endMs` becomes the start of the next chapter (the track's end for the last one), and a missing `id` becomes `chp<n>`.
 - The output of `mme chapter list` can be passed back to `set --json` as is.
-- Invalid input is a usage error (exit `2`): a negative or non-numeric `startMs`, two chapters with the same `startMs`, an `endMs` that is not after `startMs`, an empty or duplicate `id`.
+- Invalid input is a usage error (exit `2`): a negative or non-numeric `startMs`, two chapters with the same `startMs`, an `endMs` before `startMs`, an empty or duplicate `id`.
 - Chapters nested in `subChapters` are written as given, so each of them needs `id` and `endMs`. Formats other than ID3v2 keep only the innermost chapters.
 
 ### Timed text
