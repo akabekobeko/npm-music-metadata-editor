@@ -1,6 +1,7 @@
 import { chaptersToVorbisComment } from "../../extras/chapter/converters/chaptersToVorbisComment.js";
 import { lyricsToVorbisComment } from "../../extras/lyrics/converters/lyricsToVorbisComment.js";
 import { isChapterKey } from "../../extras/vorbisCommentExtras/isChapterKey.js";
+import { matchesVorbisCommentChapters } from "../../extras/vorbisCommentExtras/matchesVorbisCommentChapters.js";
 import { tagDataToVorbisComment } from "../../tags/vorbisComment/tagDataToVorbisComment/tagDataToVorbisComment.js";
 import type { VorbisCommentEntry } from "../../tags/vorbisComment/types.js";
 import type { PictureInfo, WriteOptions } from "../../types.js";
@@ -24,8 +25,9 @@ const MANAGED_LYRICS_KEYS: readonly string[] = ["LYRICS", "UNSYNCEDLYRICS", "UNS
  * 2. Build a fresh Vorbis Comment block from `options.tag`, preserving any
  *    existing entries whose key isn't managed by the high-level tag mapping.
  *    When `options.lyrics` is set, replace any existing `LYRICS` entries.
- *    When `options.chapters` is set, replace any existing `CHAPTERxxx`
- *    entries; otherwise they pass through untouched.
+ *    When `options.chapters` is set and differs from what the file reads
+ *    as, replace any existing `CHAPTERxxx` entries; otherwise they pass
+ *    through untouched.
  * 3. Replace the original `PICTURE` blocks when `options.pictures` is set;
  *    otherwise carry them through unchanged.
  * 4. Use {@link rebalancePadding} to size the trailing padding block so the
@@ -38,13 +40,22 @@ const MANAGED_LYRICS_KEYS: readonly string[] = ["LYRICS", "UNSYNCEDLYRICS", "UNS
 export const writeFlac = async (input: Uint8Array, options: WriteOptions): Promise<Uint8Array> => {
   const parsed = parseFlac(input);
   const existingVendor = parsed.vorbisComment?.vendor ?? DEFAULT_VENDOR;
+  const existingEntries = parsed.vorbisComment?.comments ?? [];
+  // Chapters the file already reads as are left alone: a loaded track hands
+  // them back on every save, and a rewrite would drop the entries the reader
+  // skips.
+  const chapters =
+    options.chapters === undefined ||
+    matchesVorbisCommentChapters({ comments: existingEntries, chapters: options.chapters })
+      ? undefined
+      : options.chapters;
   const preserveEntries = filterPreservedEntries({
-    entries: parsed.vorbisComment?.comments ?? [],
+    entries: existingEntries,
     overrideLyrics: options.lyrics !== undefined,
-    overrideChapters: options.chapters !== undefined,
+    overrideChapters: chapters !== undefined,
   });
   const lyricsEntries = synthesizeLyricsEntries(options.lyrics);
-  const chapterEntries = chaptersToVorbisComment(options.chapters ?? []);
+  const chapterEntries = chaptersToVorbisComment(chapters ?? []);
 
   const vorbisComment = tagDataToVorbisComment({
     tag: options.tag,

@@ -115,7 +115,7 @@ $ mme chapter set book.m4b --json chapters.json --overwrite-pictures
 - 判定は core に任せる。`saveTrack` に `overwriteChapterPictures` を渡し、拒否の `MmeError` を受けたら上の文言に変換する。拒否の終了コードは `1` (`Failure`)
 - chapter 画像のないファイルと、MP4 以外のフォーマットでは、オプションの有無で動作は変わらない
 - `list` は画像の track があることを stderr に 1 行で知らせる (読み取りの `Warning` を既存の仕組みで表示する)
-- `mme write` など chapter を変更しないコマンドは画像に触れない。オプションも持たない。これらのコマンドは読み込んだ chapter をそのまま core へ渡すが、core はファイルと同じ chapter を書き直さない ([MP4 chapter の書き込み](../architecture/mp4-write.md) の「変更のない chapter」)
+- `mme write` など chapter を変更しないコマンドは画像に触れない。オプションも持たない。これらのコマンドは読み込んだ chapter をそのまま core へ渡すが、core はファイルと同じ chapter を書き直さない ([MP4 chapter の書き込み](../architecture/mp4-write.md) と [Vorbis Comment chapter](../architecture/vorbis-comment.md) の「変更のない chapter」)
 
 ## 落ちるフィールドの案内
 

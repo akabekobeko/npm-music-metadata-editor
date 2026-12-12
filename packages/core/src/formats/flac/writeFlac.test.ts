@@ -256,16 +256,37 @@ it("keeps pictures, lyrics and unknown entries when chapters are written", async
   expect(after.chapters).toHaveLength(3);
 });
 
-it("round-trips loosely written chapters, renumbering them from 001", async () => {
+it.each(["chapters.flac", "chapters-loose.flac"])(
+  "leaves the chapter entries of %s untouched when handed the chapters it reads as",
+  async (fixture) => {
+    const original = await loadFixture(fixture);
+    const before = await readMetadata(original);
+    const updated = await writeMetadata(original, {
+      tag: { title: "Retitled" },
+      chapters: before.chapters,
+    });
+    const chapterLines = (bytes: Uint8Array): string[] =>
+      commentLines(bytes).filter((line) => /^chapter/i.test(line));
+    expect(chapterLines(updated)).toEqual(chapterLines(original));
+    const after = await readMetadata(updated);
+    expect(after.chapters).toEqual(before.chapters);
+    expect(after.warnings).toEqual(before.warnings);
+    expect(after.tag.title).toBe("Retitled");
+  },
+);
+
+it("renumbers loosely written chapters from 001 once one of them changes", async () => {
   const original = await readMetadata(await loadFixture("chapters-loose.flac"));
+  const [first, ...rest] = original.chapters as [ChapterInfo, ...ChapterInfo[]];
+  const edited = [{ ...first, title: "Edited" }, ...rest];
   const updated = await writeMetadata(await loadFixture("chapters-loose.flac"), {
     tag: {},
-    chapters: original.chapters,
+    chapters: edited,
   });
   const reread = await readMetadata(updated);
   const withoutId = (chapters: readonly ChapterInfo[]): Omit<ChapterInfo, "id">[] =>
-    chapters.map(({ id: _id, ...rest }) => rest);
-  expect(withoutId(reread.chapters)).toEqual(withoutId(original.chapters));
+    chapters.map(({ id: _id, ...others }) => others);
+  expect(withoutId(reread.chapters)).toEqual(withoutId(edited));
   expect(reread.chapters.map((chapter) => chapter.id)).toEqual(["001", "002", "003"]);
   // The entry with an unreadable time was a chapter key, so the rewrite drops it.
   expect(reread.warnings).toBeUndefined();

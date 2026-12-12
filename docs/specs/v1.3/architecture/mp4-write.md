@@ -22,6 +22,7 @@ MP4 / M4A / M4B へ chapter を書く仕様です。読み取りは [MP4 chapter
 - `id`、`url`、`picture`、階層は MP4 に書かれないので比べない
 - 片方の形式しかないファイルに同じ内容を渡しても、もう片方の形式は足されない。足したい場合は一度空配列で消してから書く
 - core の `saveTrack`、CLI、GUI のどの経路にも効く。CLI の `mme write` などは現状 `chapters` を渡しているが、この判定により chapter と画像には触れない
+- Vorbis Comment の writer にも同じ判定がある ([Vorbis Comment chapter](vorbis-comment.md))
 
 ## 現在の writer
 

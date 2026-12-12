@@ -101,6 +101,8 @@ FLAC / Ogg Vorbis / Opus で、CLI の `mme write` などは読んだ `Track` �
 
 番号の振り直しそのものは仕様どおりです ([スコープ](scope.md) の決定事項)。ただし「tag だけを編集した保存で、他のツールが書いた chapter がそのまま残る」は、CLI の経路では満たしていません。MP4 には「ファイルと同じ chapter は書き直さない」判定があり、同じ問題は起きません。GUI は影響を受けません。
 
+**対応**: core の `writeFlac` / `writeOgg` に MP4 と同じ判定を入れ、ファイルから読める chapter と同じものが渡されたときは chapter のエントリーに触れないようにしました ([Vorbis Comment chapter](architecture/vorbis-comment.md) の「変更のない chapter」)。フィクスチャーの `chapters-loose.flac` と `vorbis-chapters-loose.ogg` に `mme write --title` を実行し、chapter のエントリーが 1 文字も変わらないことを確認しています。
+
 ## security review で見つかり、修正したもの
 
 リリース前の [security review](../../pkg/core/security-review/v1.3.0.md) で、MP4 の chapter 書き込み前の安全検査を回り込める細工ファイルが見つかったため、同じ PR で検査を直しました。chunk offset 表 (`stco` / `co64`) が track の `stbl` 以外の場所にあるファイルへの chapter の書き込みは、`unsupported-feature` で拒否します。上の CLI と GUI の確認は、この修正を入れた状態でやり直した結果です。
