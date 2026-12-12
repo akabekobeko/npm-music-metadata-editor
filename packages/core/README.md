@@ -12,7 +12,7 @@ A Node.js + TypeScript library for reading and writing audio file metadata. Desi
 | --- | --- | --- | --- |
 | MP3 | ✓ | ✓ | ID3v2.3 / 2.4 + APE Tag + ID3v1 |
 | FLAC | ✓ | ✓ | Vorbis Comment + PICTURE block |
-| MP4 / M4A | ✓ | ✓ | iTunes-style atoms (`moov/udta/meta/ilst`) |
+| MP4 / M4A / M4B | ✓ | ✓ | iTunes-style atoms (`moov/udta/meta/ilst`) |
 | OGG | ✓ | ✓ | Vorbis / Opus comment headers |
 | APE | ✓ | ✓ | Monkey's Audio + APE Tag v1/v2 |
 | WAV (RIFF) | ✓ | ✓ | LIST INFO + BEXT + ID3 chunk |
@@ -132,6 +132,40 @@ await saveTrack(edited, { source: "./song.mp3" });
 ```
 
 For synchronized lyrics, populate `lyrics.synchronized` with `{ timeMs, text }[]` (sorted by `timeMs`).
+
+### Edit chapters
+
+`Track.chapters` is a `ChapterInfo[]`. `normalizeChapters` builds a writable list from start times alone: it sorts by `startMs`, fills in `endMs` from the next chapter (the track duration for the last one) and assigns an `id` where missing.
+
+```ts
+import { loadTrack, normalizeChapters, saveTrack } from "@akabeko/music-metadata-editor";
+
+const track = await loadTrack("./book.m4b");
+const chapters = normalizeChapters({
+  chapters: [
+    { startMs: 0, title: "Intro" },
+    { startMs: 15_000, title: "Chapter 1" },
+  ],
+  durationMs: track.durationMs,
+});
+
+await saveTrack({ ...track, chapters }, { source: "./book.m4b" });
+```
+
+Omitting `chapters` keeps the chapters in the file, an array replaces them and `[]` removes them.
+
+| Format | Stored as | Kept on write | Count limit |
+| --- | --- | --- | --- |
+| MP3 / WAV / AIFF | ID3v2 `CHAP` / `CTOC` | `endMs`, `title`, `url`, `picture`, `subChapters` | none |
+| MP4 / M4A / M4B | Nero `chpl` and a QuickTime chapter track (both are written) | `endMs`, `title` | none (255 in the Nero list) |
+| FLAC / Ogg Vorbis / Opus | Vorbis Comment `CHAPTERxxx` | `title`, `url` | 999 |
+| WMA / APE | — | — | — |
+
+- `getChapterSupport(format)` returns the same information (`supported`, `fields`, `maxCount`, `cappedCopy`), so a caller can tell what a write will drop. Fields a format cannot store are dropped without an error.
+- MP4 chapter pictures are not read. A file that has them carries the warning `MP4_CHAPTER_PICTURES_WARNING_CODE` (`"mp4-chapter-pictures"`), and replacing its chapters throws `chapter-pictures-present` unless `overwriteChapterPictures: true` is passed — the rewrite removes the pictures.
+- `parseChapterTimecode` / `formatChapterTimecode` convert between milliseconds and the `HH:MM:SS.mmm` text used by Vorbis Comment and by the CLI's timed-text format.
+
+See [field-mapping.md](https://github.com/akabekobeko/npm-music-metadata-editor/blob/main/docs/field-mapping.md#chapters) for the per-format details.
 
 ## Two-layer API
 

@@ -55,6 +55,11 @@ v1.2 の時点で chapter を読み書きできるのは ID3v2 (MP3 / WAV / AIFF
 - [GUI の Chapters ダイアログ](features/gui-chapters-dialog.md)
   - 一覧と編集、検証、保存の経路
 
+### QA
+
+- [QA 記録](qa.md)
+  - リリース前に実ファイルで行った確認、見つかった問題、未実施の確認
+
 ## リリース
 
 v1.3 はマイナー リリースです。core / CLI / GUI の `version` を 1.3.0 に揃えます。Pull Request のタイトルと scope は [Git 運用](../../rules/git.md) に従います。

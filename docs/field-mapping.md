@@ -80,10 +80,34 @@ This document maps each tag format to the common `TagData` shape exposed by `loa
 - The four Content Description fields (`title` / `author` / `copyright` / `description`) take precedence over their Extended Content Description counterparts (Content Description wins on conflict). This matches the behaviour of Windows Media Player and ATL.NET.
 - `WM/SharedUserRating` is a 0–99 integer that is normalized into `[0, 1]` before landing on `rating`.
 
+## Chapters
+
+`Track.chapters` (`ChapterInfo[]`) is read and written in the formats below. WMA and APE cannot carry chapters; `getChapterSupport(format)` reports the same information at run time.
+
+| `ChapterInfo` field | ID3v2 (MP3 / WAV / AIFF) | MP4 — Nero (`moov.udta.chpl`) | MP4 — QuickTime (chapter text track) | Vorbis Comment (FLAC / Ogg Vorbis / Opus) |
+| --- | --- | --- | --- | --- |
+| `startMs` | `CHAP` start time | start time (100 ns units) | sample start (the first chapter is read back at 0) | `CHAPTER<nnn>` (`HH:MM:SS.mmm`) |
+| `endMs` | `CHAP` end time | — (filled in on read) | sample duration | — (filled in on read) |
+| `title` | `TIT2` sub-frame | title (up to 255 bytes) | text sample | `CHAPTER<nnn>NAME` |
+| `url` | `WXXX` sub-frame | — | — | `CHAPTER<nnn>URL` |
+| `picture` | `APIC` sub-frame | — | — (pictures already in the file are protected, see below) | — |
+| `subChapters` | `CTOC` | — (flattened) | — (flattened) | — (flattened) |
+| `id` | Element ID (kept) | generated (`chp1`, `chp2`, ...) | generated (`chp1`, `chp2`, ...) | the number in the key (`CHAPTER001` → `"001"`) |
+| Count limit | none | 255 | none (10,000 on read) | 999 |
+
+### Notes on chapters
+
+- Fields marked `—` are dropped on write without an error. A missing `endMs` is filled in on read from the start of the next chapter, and from the track duration for the last one.
+- **MP4** always writes both forms. On read the QuickTime form wins, unless the Nero list holds more chapters. When the two disagree a `Warning` (`mp4-chapter-mismatch`) names the form that was used. M4B files resolve to `mp4` / `m4a` and take the same path.
+- **MP4 chapter pictures** are not read. A file that has a chapter picture track gets the `Warning` `mp4-chapter-pictures`, and replacing its chapters throws `MmeError` (`chapter-pictures-present`) unless `overwriteChapterPictures: true` is passed, because the rewrite removes the pictures.
+- **Vorbis Comment** keys match `^CHAPTER(\d{1,3})(NAME|URL)?$` (case-insensitive). Numbers starting at 000 are accepted on read; the writer renumbers from 001. Times accept `HH:MM:SS.mmm`, `MM:SS.mmm` and `,` as the decimal separator; the writer always emits `HH:MM:SS.mmm`.
+- A hierarchy (`subChapters`) written to a format other than ID3v2 keeps only its leaf chapters.
+- Omitting `WriteOptions.chapters` leaves the chapters in the file untouched in every format, including chapters written by other tools.
+
 ## Fields not mapped to TagData
 
 - `Track.pictures` (`PictureInfo[]`) — APIC (ID3v2), METADATA_BLOCK_PICTURE (Vorbis Comment), `covr` (MP4), APIC inside the WAV `id3 ` chunk, etc.
-- `Track.chapters` (`ChapterInfo[]`) — primarily `CHAP` / `CTOC` (ID3v2).
+- `Track.chapters` (`ChapterInfo[]`) — `CHAP` / `CTOC` (ID3v2), Nero `chpl` and the QuickTime chapter track (MP4), `CHAPTERxxx` (Vorbis Comment). See [Chapters](#chapters).
 - `Track.lyrics` (`LyricsInfo`) — `USLT` / `SYLT` (ID3v2). Vorbis Comment `LYRICS` is planned for a future release.
 - `Track.additionalFields` (`Record<string, string>`) — format-native fields that do not belong in the `TagData` namespace.
 - `Track.warnings` (`Warning[]`) — non-fatal diagnostics raised for partial corruption or unsupported features.

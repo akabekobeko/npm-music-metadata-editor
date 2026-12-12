@@ -12,7 +12,7 @@
 | --- | --- | --- | --- |
 | MP3 | ✓ | ✓ | ID3v2.3 / 2.4 + APE Tag + ID3v1 |
 | FLAC | ✓ | ✓ | Vorbis Comment + PICTURE block |
-| MP4 / M4A | ✓ | ✓ | iTunes 形式の atom (`moov/udta/meta/ilst`) |
+| MP4 / M4A / M4B | ✓ | ✓ | iTunes 形式の atom (`moov/udta/meta/ilst`) |
 | OGG | ✓ | ✓ | Vorbis / Opus comment header |
 | APE | ✓ | ✓ | Monkey's Audio + APE Tag v1/v2 |
 | WAV (RIFF) | ✓ | ✓ | LIST INFO + BEXT + ID3 chunk |
@@ -133,6 +133,40 @@ await saveTrack(edited, { source: "./song.mp3" });
 
 同期歌詞を扱う場合は `lyrics.synchronized` に `{ timeMs, text }[]` を `timeMs` 昇順で渡してください。
 
+### チャプターの編集
+
+`Track.chapters` は `ChapterInfo[]` です。`normalizeChapters` を使うと、開始時刻だけの入力から書き込める一覧を作れます。`startMs` の昇順に並べ、`endMs` を次のチャプターの開始 (最後は曲の長さ) で補い、`id` がなければ振ります。
+
+```ts
+import { loadTrack, normalizeChapters, saveTrack } from "@akabeko/music-metadata-editor";
+
+const track = await loadTrack("./book.m4b");
+const chapters = normalizeChapters({
+  chapters: [
+    { startMs: 0, title: "Intro" },
+    { startMs: 15_000, title: "Chapter 1" },
+  ],
+  durationMs: track.durationMs,
+});
+
+await saveTrack({ ...track, chapters }, { source: "./book.m4b" });
+```
+
+`chapters` を省略するとファイルのチャプターを保持し、配列を渡すと差し替え、`[]` を渡すと削除します。
+
+| フォーマット | 保存先 | 書き込みで残るフィールド | 件数の上限 |
+| --- | --- | --- | --- |
+| MP3 / WAV / AIFF | ID3v2 の `CHAP` / `CTOC` | `endMs`、`title`、`url`、`picture`、`subChapters` | なし |
+| MP4 / M4A / M4B | Nero の `chpl` と QuickTime の chapter track (両方を書く) | `endMs`、`title` | なし (Nero 側は 255) |
+| FLAC / Ogg Vorbis / Opus | Vorbis Comment の `CHAPTERxxx` | `title`、`url` | 999 |
+| WMA / APE | — | — | — |
+
+- `getChapterSupport(format)` は同じ情報 (`supported` / `fields` / `maxCount` / `cappedCopy`) を返すので、書き込みで落ちるフィールドを事前に判定できます。フォーマットが持てないフィールドは、エラーなしで落とします。
+- MP4 のチャプター画像は読みません。画像を持つファイルには警告 `MP4_CHAPTER_PICTURES_WARNING_CODE` (`"mp4-chapter-pictures"`) が付きます。チャプターを書き換えると画像が失われるため、`overwriteChapterPictures: true` を渡さない限り `chapter-pictures-present` を投げます。
+- `parseChapterTimecode` / `formatChapterTimecode` は、ミリ秒と `HH:MM:SS.mmm` の文字列を相互に変換します。Vorbis Comment と CLI の時刻付きテキストが使う書式です。
+
+フォーマットごとの詳細は [field-mapping.ja.md](https://github.com/akabekobeko/npm-music-metadata-editor/blob/main/docs/field-mapping.ja.md#チャプター) を参照してください。
+
 ## 2 層構造の API
 
 | レイヤ | 関数 | 用途 |
@@ -170,6 +204,7 @@ try {
 | `invalid-tag` | タグ ブロックは見つかったが、バイト列が構造的に不正。 |
 | `truncated-input` | 必要な構造を読み終える前に入力が終端した。 |
 | `unsupported-feature` | 入力が未対応の機能 (例: 圧縮 / 暗号化) を使っている。 |
+| `chapter-pictures-present` | チャプター画像を持つ MP4 ファイルのチャプターを書き換えようとした。`overwriteChapterPictures: true` を渡すと、画像を削除して書き込む。 |
 
 回復可能な問題は例外をスローせず、`Track.warnings: readonly Warning[]` に non-fatal な diagnostic として収集されます。例えば有効なタグの中で 1 つだけ壊れた frame があるケースなどが該当します。
 
