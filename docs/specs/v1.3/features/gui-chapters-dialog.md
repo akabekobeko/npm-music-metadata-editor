@@ -73,7 +73,7 @@ Apply のときに検証し、違反する行を強調して Apply を止めま�
 
 次は検証で止めず、一覧の下に注意として表示します。
 
-- フォーマットの上限を超える (MP4 の Nero 側は 255 件、Vorbis Comment は 999 件)
+- フォーマットの上限を超える (ID3v2 は 255 件、MP4 の Nero 側は 255 件、Vorbis Comment は 999 件)
 - MP4 で先頭の chapter が 0 秒でない (QuickTime 形式では 0 秒始まりになる)
 - 階層つきの chapter を平坦な一覧に置き換える (下記「階層つきの chapter」)
 
@@ -125,9 +125,11 @@ export const buildChaptersFromDraft: (args: {
 
 ## 階層つきの chapter
 
-ID3v2 の `CTOC` による階層 (`subChapters`) を持つ track では、葉の chapter を平坦に並べて表示します。一覧の下に「適用すると階層が失われます」と表示し、Apply で平坦な一覧に置き換えます ([スコープ](../scope.md) の決定事項)。
+階層 (`subChapters`) を持つ track では、葉の chapter を平坦に並べて表示します。一覧の下に「適用すると階層が失われます」と表示し、Apply で平坦な一覧に置き換えます ([スコープ](../scope.md) の決定事項)。
 
 ダイアログを開いて何も変えずに Cancel すれば、階層は保たれます。
+
+core は読み取りで `subChapters` を設定しないため (入れ子の `CTOC` も平坦な一覧として読む)、ファイルから読んだ track でこの表示が出ることはありません。入れ子の `CTOC` を持つファイルは、chapter を変えずに保存すればそのまま残り、Apply で chapter を変えると平坦な `CTOC` に置き換わります ([chapter モデル](../architecture/chapter-model.md))。
 
 ## 編集 store と保存
 

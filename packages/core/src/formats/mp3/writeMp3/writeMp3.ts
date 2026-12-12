@@ -1,4 +1,5 @@
 import { Buffer } from "node:buffer";
+import { matchesId3v2Chapters } from "../../../extras/id3v2Extras/matchesId3v2Chapters.js";
 import {
   EXTRA_FRAME_IDS,
   synthesizeExtraFrames,
@@ -25,7 +26,8 @@ import type { Mp3WriteOptions } from "./types.js";
  *    trailing APE / ID3v1 tag).
  * 2. Build a fresh ID3v2 tag from `tag`, preserving any unknown frames from
  *    the existing tag so frames the writer doesn't synthesize itself still
- *    round-trip.
+ *    round-trip. Chapters equal to what the tag already reads as count as
+ *    not supplied, so the existing `CHAP` / `CTOC` frames are preserved too.
  * 3. When the source carried an APE Tag, refresh it from `tag` (keeping
  *    custom items intact) so the same fields land on every flavour. When it
  *    did not, no APE Tag is emitted.
@@ -43,7 +45,15 @@ export const writeMp3 = async (input: Uint8Array, options: WriteOptions): Promis
 
   const existing = parseId3v2(input);
   const knownFrameIds = new Set(KNOWN_FRAME_IDS);
-  const overriddenFrameIds = pickOverriddenExtraFrames(options);
+  const majorVersion = mp3Options.id3v2MajorVersion ?? 3;
+  // Chapters the tag already reads as are left alone: a loaded track hands
+  // them back on every save, and a rewrite would flatten a nested `CTOC`.
+  const chapters =
+    options.chapters === undefined ||
+    matchesId3v2Chapters({ tag: existing, chapters: options.chapters, majorVersion })
+      ? undefined
+      : options.chapters;
+  const overriddenFrameIds = pickOverriddenExtraFrames({ ...options, chapters });
   const preserved =
     existing === undefined
       ? []
@@ -54,10 +64,9 @@ export const writeMp3 = async (input: Uint8Array, options: WriteOptions): Promis
             !overriddenFrameIds.has(frame.id),
         );
 
-  const majorVersion = mp3Options.id3v2MajorVersion ?? 3;
   const extraFrames = synthesizeExtraFrames({
     pictures: options.pictures,
-    chapters: options.chapters,
+    chapters,
     lyrics: options.lyrics,
     majorVersion,
   });

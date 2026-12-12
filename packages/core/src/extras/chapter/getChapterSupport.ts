@@ -1,5 +1,5 @@
 import type { AudioFormat } from "../../types.js";
-import { MAX_NERO_CHAPTERS, MAX_VORBIS_COMMENT_CHAPTERS } from "./constants.js";
+import { MAX_ID3V2_CHAPTERS, MAX_NERO_CHAPTERS, MAX_VORBIS_COMMENT_CHAPTERS } from "./constants.js";
 
 /** What a format can keep of a chapter list. */
 export type ChapterSupport = {
@@ -25,10 +25,15 @@ export type ChapterSupport = {
 /** Formats that cannot carry chapters. */
 const UNSUPPORTED: ChapterSupport = { supported: false, fields: [] };
 
-/** ID3v2 `CHAP` / `CTOC`: every field survives and there is no count limit. */
+/**
+ * ID3v2 `CHAP` / `CTOC`: every field of a chapter survives. The hierarchy
+ * does not — the writer lists the leaf chapters in one flat `CTOC`, which
+ * holds at most 255 entries.
+ */
 const ID3V2: ChapterSupport = {
   supported: true,
-  fields: ["endMs", "title", "url", "picture", "subChapters"],
+  fields: ["endMs", "title", "url", "picture"],
+  maxCount: MAX_ID3V2_CHAPTERS,
 };
 
 /**

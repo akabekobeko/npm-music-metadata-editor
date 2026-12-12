@@ -90,9 +90,9 @@
 | `title` | sub-frame の `TIT2` | title (255 バイトまで) | text sample | `CHAPTER<nnn>NAME` |
 | `url` | sub-frame の `WXXX` | — | — | `CHAPTER<nnn>URL` |
 | `picture` | sub-frame の `APIC` | — | — (ファイルに既にある画像は保護する。下記参照) | — |
-| `subChapters` | 入れ子の `CTOC` から読む。書き込みは平坦化 (下記参照) | — (平坦化) | — (平坦化) | — (平坦化) |
+| `subChapters` | — (平坦化) | — (平坦化) | — (平坦化) | — (平坦化) |
 | `id` | Element ID (保持) | 生成 (`chp1`、`chp2`、…) | 生成 (`chp1`、`chp2`、…) | キーの番号 (`CHAPTER001` なら `"001"`) |
-| 件数の上限 | 255 (子を含む。超えるとエラー) | 255 | なし (読み取りは 10,000) | 999 |
+| 件数の上限 | 255 | 255 | なし (読み取りは 10,000) | 999 |
 
 ### チャプターの補足
 
@@ -100,8 +100,9 @@
 - **MP4** は常に 2 形式の両方を書きます。読み取りは QuickTime を優先し、Nero のほうが件数が多いときだけ Nero を使います。両者が食い違う場合は、採用した形式を示す `Warning` (`mp4-chapter-mismatch`) を付けます。M4B は `mp4` / `m4a` として解決され、同じ経路を通ります。
 - **MP4 の chapter 画像** は読みません。chapter 画像の track を持つファイルには `Warning` (`mp4-chapter-pictures`) を付けます。chapter を書き換えると画像が失われるため、`overwriteChapterPictures: true` を渡さない限り `MmeError` (`chapter-pictures-present`) を投げます。
 - **Vorbis Comment** のキーは `^CHAPTER(\d{1,3})(NAME|URL)?$` (大文字と小文字を区別しない) に合うものです。読み取りは 000 始まりの番号も受け付け、書き込みは 001 始まりで振り直します。時刻は `HH:MM:SS.mmm`、`MM:SS.mmm`、小数点の `,` を受け付け、書き込みは常に `HH:MM:SS.mmm` です。ファイルから読める chapter と同じものを渡した場合は書き直さず、既存のエントリーをそのまま残します。
-- **ID3v2** は、入れ子の `CTOC` の階層を `subChapters` として読みますが、階層は書きません。親と子をすべて `CHAP` として書き、1 つの最上位 `CTOC` にまとめるため、読み直すと平坦な一覧になります。この `CTOC` に入るのは 255 件までで、子を含めてそれより多い chapter を書くと `MmeError` (`invalid-tag`) になります。`getChapterSupport` は ID3v2 でも `subChapters` を挙げ、`maxCount` を返しません (issue #137)。
-- 階層 (`subChapters`) を ID3v2 以外へ書くと、葉の chapter だけが残ります。
+- **ID3v2** は、chapter をすべて `CHAP` として渡された順に書き、1 つの最上位 `CTOC` にまとめます。この `CTOC` に入るのは 255 件までで、それより後ろの chapter は書きません。入れ子の `CTOC` を持つ tag は、目次の順に並べた平坦な一覧として読みます。
+- 階層 (`subChapters`) を書くと、どのフォーマットでも葉の chapter だけが残ります。読み取りで `subChapters` が設定されることはありません。
+- ファイルから読める chapter と同じものは、どのフォーマットでも書き直しません。読み込んだ `Track` をほかの編集のあとで保存しても、他のツールが書いた入れ子の `CTOC` はそのまま残ります。例外は、別の version として書かれる ID3v2 の tag です (v2.4 の tag を持つ MP3 は、既定では v2.3 として書かれます)。`CHAP` に埋め込まれた frame の形式が違うため、chapter を作り直します。
 - `WriteOptions.chapters` を省略すると、どのフォーマットでもファイルの chapter に触れません。他のツールが書いた chapter もそのまま残ります。
 
 ## TagData にマップされない情報

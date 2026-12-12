@@ -156,12 +156,14 @@ await saveTrack({ ...track, chapters }, { source: "./book.m4b" });
 
 | Format | Stored as | Kept on write | Count limit |
 | --- | --- | --- | --- |
-| MP3 / WAV / AIFF | ID3v2 `CHAP` / `CTOC` | `endMs`, `title`, `url`, `picture` (a `subChapters` hierarchy is flattened: parents and children are written side by side) | 255, sub-chapters included (more is an error) |
+| MP3 / WAV / AIFF | ID3v2 `CHAP` / `CTOC` | `endMs`, `title`, `url`, `picture` | 255 |
 | MP4 / M4A / M4B | Nero `chpl` and a QuickTime chapter track (both are written) | `endMs`, `title` | none (255 in the Nero list) |
 | FLAC / Ogg Vorbis / Opus | Vorbis Comment `CHAPTERxxx` | `title`, `url` | 999 |
 | WMA / APE | — | — | — |
 
-- `getChapterSupport(format)` returns the same information (`supported`, `fields`, `maxCount`, `cappedCopy`), so a caller can tell what a write will drop. Fields a format cannot store are dropped without an error.
+- `getChapterSupport(format)` returns the same information (`supported`, `fields`, `maxCount`, `cappedCopy`), so a caller can tell what a write will drop. Fields a format cannot store and chapters past the count limit are dropped without an error.
+- No format stores a `subChapters` hierarchy: only the leaf chapters of a tree are written. On read the list is always flat, including an ID3v2 tag with nested `CTOC` frames.
+- Chapters equal to the ones the file already reads as are not rewritten, so saving a loaded `Track` after editing something else keeps what other tools wrote (nested `CTOC` frames, MP4 chapter pictures, loosely written Vorbis Comment entries).
 - MP4 chapter pictures are not read. A file that has them carries the warning `MP4_CHAPTER_PICTURES_WARNING_CODE` (`"mp4-chapter-pictures"`), and replacing its chapters throws `chapter-pictures-present` unless `overwriteChapterPictures: true` is passed — the rewrite removes the pictures.
 - `parseChapterTimecode` / `formatChapterTimecode` convert between milliseconds and the `HH:MM:SS.mmm` text used by Vorbis Comment and by the CLI's timed-text format.
 

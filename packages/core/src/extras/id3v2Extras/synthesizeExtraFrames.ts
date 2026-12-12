@@ -1,8 +1,10 @@
 import type { Id3v2Frame } from "../../tags/id3v2/types.js";
 import { NO_FRAME_FLAGS } from "../../tags/id3v2/writeId3v2/constants.js";
 import type { ChapterInfo, LyricsInfo, PictureInfo } from "../../types.js";
+import { MAX_ID3V2_CHAPTERS } from "../chapter/constants.js";
 import { buildCtoc } from "../chapter/converters/buildCtoc.js";
 import { chapterToChap } from "../chapter/converters/chapterToChap.js";
+import { flattenChapters } from "../chapter/flattenChapters.js";
 import { lyricsToSylt } from "../lyrics/converters/lyricsToSylt.js";
 import { lyricsToUslt } from "../lyrics/converters/lyricsToUslt.js";
 import { pictureToApic } from "../picture/converters/pictureToApic.js";
@@ -39,9 +41,9 @@ type Args = {
  * {@link buildId3v2}: each entry is already a full {@link Id3v2Frame} with a
  * `NO_FRAME_FLAGS` flag set.
  *
- * Chapter handling follows the conventional flat-CTOC pattern: every chapter
- * lands as one `CHAP` frame and the writer emits a single top-level `CTOC`
- * with element ID `"toc"` referencing every chapter in order.
+ * Chapter handling follows the conventional flat-CTOC pattern: every leaf
+ * chapter lands as one `CHAP` frame and the writer emits a single top-level
+ * `CTOC` with element ID `"toc"` referencing every chapter in order.
  *
  * @returns The synthesized frames in canonical emission order.
  */
@@ -84,7 +86,7 @@ export const synthesizeExtraFrames = ({
 
 /** Arguments for {@link appendChapterFrames}. */
 type ChapterArgs = {
-  /** Chapters to encode (top-level only; sub-chapters are flattened in v0). */
+  /** Chapters to encode; a tree is flattened to its leaf chapters. */
   chapters: readonly ChapterInfo[];
   /** Target ID3v2 major version (`3` or `4`). */
   majorVersion: 3 | 4;
@@ -96,40 +98,28 @@ type ChapterArgs = {
  * Encode `chapters` as `CHAP` + a summary `CTOC` frame and append them to
  * `out`. When the chapters list is empty no frames are emitted.
  *
- * Sub-chapters, if any, are flattened into the top-level CTOC: we keep a
- * flat table of contents (matching ATL.NET's convention) until ATL grows
- * full hierarchical-CTOC support.
+ * The table of contents is flat, as in every other format: a chapter tree
+ * is reduced to its leaf chapters (a parent is a heading that spans its
+ * children), in the order given. Only the first 255 are written, which is
+ * what one `CTOC` can list.
  */
 const appendChapterFrames = ({ chapters, majorVersion, out }: ChapterArgs): void => {
-  if (chapters.length === 0) {
+  const leaves = flattenChapters(chapters).slice(0, MAX_ID3V2_CHAPTERS);
+  if (leaves.length === 0) {
     return;
   }
 
-  const flattened = flattenChapters(chapters);
-  for (const chapter of flattened) {
+  for (const chapter of leaves) {
     out.push(chapterToChap({ chapter, majorVersion }));
   }
 
   out.push(
     buildCtoc({
       id: "toc",
-      childElementIds: flattened.map((chapter) => chapter.id),
+      childElementIds: leaves.map((chapter) => chapter.id),
       isTopLevel: true,
       ordered: true,
       majorVersion,
     }),
   );
-};
-
-/** Flatten the chapter tree into a single list (depth-first, in declaration order). */
-const flattenChapters = (chapters: readonly ChapterInfo[]): ChapterInfo[] => {
-  const out: ChapterInfo[] = [];
-  for (const chapter of chapters) {
-    out.push(chapter);
-    if (chapter.subChapters !== undefined && chapter.subChapters.length > 0) {
-      out.push(...flattenChapters(chapter.subChapters));
-    }
-  }
-
-  return out;
 };

@@ -49,7 +49,7 @@ Nero と Vorbis Comment は `id` も終了時刻も持ちません。これら�
 
 `endMs` が `startMs` と同じ値を認めるのは、曲の長さが分からない、または最後の chapter が曲の長さ以降に始まる場合に、`normalizeChapters` が `endMs` を `startMs` と同じ値で補うためです。`list` の出力を `set` に渡せるよう、core の書き込み時の検証 (`endMs >= startMs`) と規則を揃えます。
 
-`subChapters` を含む JSON は ID3v2 では従来どおり書けます。それ以外のフォーマットでは平坦化されます。
+`subChapters` を含む JSON は受け付けますが、どのフォーマットでも平坦化され、葉の chapter だけが書かれます ([chapter モデル](../architecture/chapter-model.md) の「階層の平坦化」)。
 
 `id` と `endMs` を省略できるのは最上位の chapter だけです。`subChapters` の中の chapter は正規化せずそのまま書くため、`id` と `endMs` を必須とし、同じ規則で検査します。`id` の一意性は階層全体で検査します。補った `id` (`chp<n>`) が `subChapters` の中の `id` と重なった場合も usage error にします。
 
@@ -129,7 +129,7 @@ $ mme chapter set book.m4b --json chapters.json --overwrite-pictures
 - 対象は `url` / `picture` / `subChapters` と件数の超過
 - `endMs` が落ちること (Nero / Vorbis Comment) は、形式の性質なので案内しない
 - 判定は `getChapterSupport` の `fields` と `maxCount` で行う。MP4 の Nero 側だけの上限は `cappedCopy` で判定する ([chapter モデル](../architecture/chapter-model.md))
-- 階層を持てないフォーマットでは葉の chapter だけが書かれるため、`url` / `picture` と件数は葉について数える
+- どのフォーマットも階層を持てず、葉の chapter だけが書かれるため、`url` / `picture` と件数は葉について数える
 
 ## ファイル配置
 

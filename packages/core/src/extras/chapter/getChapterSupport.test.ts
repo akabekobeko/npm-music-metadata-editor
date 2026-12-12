@@ -1,15 +1,19 @@
 import { expect, it } from "vitest";
 import type { AudioFormat } from "../../types.js";
-import { MAX_VORBIS_COMMENT_CHAPTERS } from "./constants.js";
+import { MAX_ID3V2_CHAPTERS, MAX_VORBIS_COMMENT_CHAPTERS } from "./constants.js";
 import { CHAPTER_SUPPORT_BY_FORMAT, getChapterSupport } from "./getChapterSupport.js";
 
-it.each<AudioFormat>(["mp3", "wav", "aiff"])("reports full support for %s (ID3v2)", (format) => {
-  expect(getChapterSupport(format)).toEqual({
-    supported: true,
-    fields: ["endMs", "title", "url", "picture", "subChapters"],
-  });
-  expect(getChapterSupport(format).maxCount).toBeUndefined();
-});
+it.each<AudioFormat>(["mp3", "wav", "aiff"])(
+  "reports every field but the hierarchy, up to 255 chapters, for %s (ID3v2)",
+  (format) => {
+    expect(getChapterSupport(format)).toEqual({
+      supported: true,
+      fields: ["endMs", "title", "url", "picture"],
+      maxCount: 255,
+    });
+    expect(MAX_ID3V2_CHAPTERS).toBe(255);
+  },
+);
 
 it.each<AudioFormat>(["wma", "ape"])("reports no support for %s", (format) => {
   expect(getChapterSupport(format)).toEqual({ supported: false, fields: [] });

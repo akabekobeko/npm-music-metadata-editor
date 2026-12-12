@@ -19,9 +19,9 @@
 | `title` | 可 | 可 (255 バイトまで) | 可 | 可 |
 | `url` | 可 | 不可 | 不可 | 可 |
 | `picture` | 可 | 不可 | 不可 (v1.3 の対象外。既存の画像は保護) | 不可 |
-| `subChapters` | 読み取りのみ (下記の注) | 不可 (平坦化) | 不可 (平坦化) | 不可 (平坦化) |
+| `subChapters` | 不可 (平坦化) | 不可 (平坦化) | 不可 (平坦化) | 不可 (平坦化) |
 | `id` | 保持 | 生成 | 生成 | 番号から生成 |
-| 件数の上限 | なし | 255 | なし | 999 |
+| 件数の上限 | 255 | 255 | なし | 999 |
 
 「不可」のフィールドは書き込み時に落とします。エラーにはしません。呼び出し側は `getChapterSupport` で事前に分かります。
 
@@ -75,15 +75,29 @@ writer は `options.chapters` を受け取ったとき、フォーマットに�
 
 次は検査せず、writer が吸収します。
 
-- 並び順: 非 ID3v2 は `startMs` の昇順に並べ替えて書く
+- 並び順: 非 ID3v2 は `startMs` の昇順に並べ替えて書く。ID3v2 は渡された順に書く
 - `id` の重複: 非 ID3v2 は `id` を書かないため無関係。ID3v2 は現状の挙動のまま
 - 件数の超過、長すぎる title: 上限で打ち切る
 
 ## 階層の平坦化
 
-注: ID3v2 の writer は v1.2 から、親と子をすべて `CHAP` として並べて 1 つの最上位 `CTOC` にまとめます。入れ子の `CTOC` は書かないため、書いたファイルを読み直すと平坦な一覧になります。件数は子を含めて 255 件までです。`getChapterSupport` が ID3v2 で `subChapters` を挙げる点との食い違いは issue #137 で扱います。
+`subChapters` を持つ一覧を書くときは、どのフォーマットでも深さ優先でたどって **葉の chapter だけ** を取り出します。親の chapter は子の範囲を覆う見出しであり、並べると時刻が重なるためです。
 
-`subChapters` を持つ一覧を非 ID3v2 へ書くときは、深さ優先でたどって **葉の chapter だけ** を取り出します。親の chapter は子の範囲を覆う見出しであり、並べると時刻が重なるためです。
+ID3v2 も同じです。writer は葉の chapter を `CHAP` として並べ、1 つの最上位 `CTOC` にまとめます。入れ子の `CTOC` は書きません。この `CTOC` に入るのは 255 件までで、それより後ろは打ち切ります。
+
+読み取りで `subChapters` が設定されることはありません。入れ子の `CTOC` を持つ ID3v2 の tag は、目次の順に `CHAP` を並べた平坦な一覧として読みます。
+
+v1.2 の writer は親と子をすべて `CHAP` として並べ、256 件以上を `invalid-tag` にしていました。`getChapterSupport` が ID3v2 で `subChapters` を挙げ、`maxCount` を返さなかった点とあわせて、issue #137 で他のフォーマットと同じ規則に揃えました。階層のない一覧の出力は v1.2 と同じバイト列です。
+
+## 変更のない chapter (ID3v2)
+
+`loadTrack` が返す `Track` は常に `chapters` を持つため、tag だけを変えて `saveTrack` へ渡すと chapter も渡されます。書き直すと平坦な `CTOC` になり、他のツールが書いた入れ子の `CTOC` や、reader が扱わない `CHAP` の sub-frame が失われます。
+
+そこで MP3 / WAV / AIFF の writer は、渡された chapter を読み取りの結果と比べ、同じなら `chapters` が `undefined` のときと同じ経路を通り、`CHAP` / `CTOC` をそのまま残します。[MP4](mp4-write.md) と [Vorbis Comment](vorbis-comment.md) の「変更のない chapter」と同じ考え方です。
+
+- 比べるのは葉の chapter を渡された順に並べたものの、`id`、開始・終了時刻 (ms 未満は切り捨て)、title、URL、画像 (MIME type、種類、説明、バイト列)。title と URL は、ないものと空文字を同じとみなす
+- 残す frame はバイト列のまま書き戻す。`CHAP` / `CTOC` に埋め込まれた frame は v2.3 と v2.4 で形式が違うため、`CHAP` / `CTOC` を持つ tag を別の version として書くときは一致とみなさず、作り直す (MP3 は既定で v2.3 として書くので、v2.4 の tag が該当する)
+- 判定は `extras/id3v2Extras/matchesId3v2Chapters.ts` に置く
 
 ## 対応状況の公開
 
@@ -104,6 +118,7 @@ export const getChapterSupport = (format: AudioFormat): ChapterSupport => { ... 
 ```
 
 - `wma` / `ape` は `supported: false`
+- ID3v2 は `fields` に `subChapters` を含めず、`maxCount` に 255 を返す
 - MP4 は 2 形式を書くため、`fields` は「どちらかの形式で残るもの」(`endMs` / `title`)、`maxCount` は設けない。Nero 側だけ 255 件で打ち切られることは `cappedCopy` (`{ name: "Nero list", maxCount: 255 }`) で伝える
 - CLI はエラーと案内の判定に、GUI は対応マトリックスと入力欄の無効化に使う
 
