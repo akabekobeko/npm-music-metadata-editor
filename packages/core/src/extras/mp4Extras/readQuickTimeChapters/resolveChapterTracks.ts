@@ -1,3 +1,4 @@
+import { isChapterPictureTrack } from "./isChapterPictureTrack.js";
 import type { ChapterTracks, Mp4Track } from "./types.js";
 
 /**
@@ -5,7 +6,8 @@ import type { ChapterTracks, Mp4Track } from "./types.js";
  *
  * - The first track with a `tref` / `chap` reference decides the ID list.
  * - The first listed ID whose track has the `text` handler is the title track.
- * - Every listed track whose sample entry is `jpeg` is a chapter picture track.
+ * - Every listed track of still images (`jpeg`, `png `) is a chapter picture
+ *   track (see {@link isChapterPictureTrack}).
  *
  * An ID is resolved against all tracks, so the referenced track may sit
  * before or after the referring one. An ID no track carries is ignored.
@@ -25,7 +27,7 @@ export const resolveChapterTracks = (tracks: readonly Mp4Track[]): ChapterTracks
   const titleTrack = referenced.find((track) => track.handlerType === "text");
   return {
     referrer,
-    pictureTracks: referenced.filter((track) => track.sampleEntryType === "jpeg"),
+    pictureTracks: referenced.filter(isChapterPictureTrack),
     ...(titleTrack === undefined ? {} : { titleTrack }),
   };
 };

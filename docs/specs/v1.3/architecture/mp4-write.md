@@ -48,7 +48,7 @@ Nero は `udta` の子を足すだけなので、この枠組みに収まりま�
 | 対象 | 内容 |
 | --- | --- |
 | chapter track の `trak` | `moov` の子として、`udta` の直前に置く。`udta` がなければ末尾 |
-| 音声 track の `tref` / `chap` | 最初の音声 track (`hdlr` が `soun`) に追加する。`tref` があれば `chap` を追記、`chap` があれば置き換える。音声 track がなければ、それまで `chap` を持っていた track、それもなければ最初の track |
+| 音声 track の `tref` / `chap` | 最初の音声 track (`hdlr` が `soun`) に追加する。`tref` があれば `chap` を追記する。`chap` があれば、新しい chapter track の ID を先頭に置き、取り除かない track の ID をその後ろに残す。音声 track がなければ、それまで `chap` を持っていた track、それもなければ最初の track |
 | `mvhd` の `next_track_ID` | 元の値が「全 track の最大の ID + 1」なら、書き込み後もその関係を保つ (chapter track を消せば下がる)。それ以外は、足りないときだけ引き上げる |
 | title の sample | **最初の `mdat` の payload の先頭** に挿入する |
 
@@ -173,9 +173,9 @@ chapter を書き換える前に、既存のものを次のとおり取り除き
 | --- | --- |
 | `chpl` | `udta` から落とす |
 | chapter の text track | `trak` を `moov` から落とす。[読み取り](mp4-read.md) が選ぶ 1 本だけでなく、どれかの track の `chap` が挙げる text track をすべて落とす。残すと、次の読み取りで古い chapter が現れるため |
-| `tref` / `chap` | 取り除く track の ID を `chap` から除く。`chap` が空になれば `chap` を、`tref` が空になれば `tref` も落とす |
+| `tref` / `chap` | 取り除く track の ID を `chap` から除く。`chap` が空になれば `chap` を、`tref` が空になれば `tref` も落とす。取り除かない track の ID は、新しい chapter track を参照する `chap` にも残す。title でも chapter 画像でもない track (動画の codec の track など) や、読み取りが見ない 65 件目以降の ID の track が、参照を失ってファイルに取り残されないようにするため |
 | title の sample | 読み取りが選ぶ track の範囲を、新しい sample で置き換える (空配列なら 0 バイトで置き換える)。ほかの text track の sample は取り除く |
-| chapter 画像の track と sample | `overwriteChapterPictures` が `true` のときだけ、`trak` と sample の範囲を取り除く。どの track の `chap` が挙げる画像の track も保護の対象 |
+| chapter 画像の track と sample | `overwriteChapterPictures` が `true` のときだけ、`trak` と sample の範囲を取り除く。どの track の `chap` が挙げる画像の track も保護の対象。画像の track は sample entry が `jpeg` または `png ` のもの ([読み取り](mp4-read.md)) |
 
 追加してから削除すると、ファイルは追加前の大きさに戻ります。ATL.NET のテストも同じ性質を確認しています。
 

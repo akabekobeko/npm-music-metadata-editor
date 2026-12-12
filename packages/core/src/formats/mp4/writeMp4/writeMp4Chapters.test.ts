@@ -96,6 +96,21 @@ const trefTypes = (bytes: Uint8Array, trackId: number): string[] | undefined => 
       }).boxes.map((box) => box.type);
 };
 
+/** Read every track ID of the first `chap` in a track's `tref`, past the reader's cap. */
+const chapIds = (bytes: Uint8Array, trackId: number): number[] => {
+  const track = inspect(bytes).tracks.find((entry) => entry.trackId === trackId);
+  const tref = track?.trak.children?.find((child) => child.type === "tref") as Atom;
+  const chap = listBoxes({
+    source: bytes,
+    start: tref.payloadOffset,
+    end: tref.payloadOffset + tref.payloadSize,
+  }).boxes.find((box) => box.type === "chap") as Atom;
+  const view = Buffer.from(bytes);
+  return Array.from({ length: chap.payloadSize / 4 }, (_, index) =>
+    view.readUInt32BE(chap.payloadOffset + index * 4),
+  );
+};
+
 /** An audio chunk holding recognisable text. */
 const audio = (key: string, text: string): Mp4Piece => ({
   key,
@@ -652,6 +667,111 @@ it("refers to the chapters from the first audio track, whichever track did befor
   expect(trefTypes(written, 1)).toBeUndefined();
   expect(readSamples(written, 1)).toEqual(["VIDEO"]);
   expect(readSamples(written, 2)).toEqual(["AUDIO-ONE"]);
+});
+
+it("refuses to rewrite chapters when the file has chapter pictures in PNG", async () => {
+  const { bytes } = buildMp4({
+    layout: [
+      "moov",
+      { pieces: [audio("a1", "AUDIO-ONE"), titles("t", "Old"), audio("p", "PNG!")] },
+    ],
+    tracks: [
+      { id: 1, handler: "soun", entry: "mp4a", chunks: ["a1"], tref: atom("chap", u32(2, 3)) },
+      { id: 2, handler: "text", entry: "text", chunks: ["t"], durations: [1_000] },
+      { id: 3, handler: "vide", entry: "png ", chunks: ["p"] },
+    ],
+  });
+  expect((await readMp4(bytes)).warnings?.map((warning) => warning.code)).toEqual([
+    "mp4-chapter-pictures",
+  ]);
+  await expect(writeMp4(bytes, { tag: {}, chapters: CHAPTERS })).rejects.toMatchObject({
+    name: "MmeError",
+    code: "chapter-pictures-present",
+  });
+
+  const written = await writeMp4(bytes, {
+    tag: {},
+    chapters: CHAPTERS,
+    overwriteChapterPictures: true,
+  });
+  const { tracks } = inspect(written);
+  expect(tracks.map((track) => [track.trackId, track.handlerType])).toEqual([
+    [1, "soun"],
+    [2, "text"],
+  ]);
+  expect(tracks[0]?.chapterTrackIds).toEqual([2]);
+  expect(readSamples(written, 1)).toEqual(["AUDIO-ONE"]);
+  expect((await readMp4(written)).warnings).toBeUndefined();
+});
+
+it("keeps a referenced track that is neither titles nor pictures, and its place in chap", async () => {
+  const { bytes } = buildMp4({
+    layout: [
+      "moov",
+      { pieces: [audio("a1", "AUDIO-ONE"), titles("t", "Old"), audio("v", "PREVIEW")] },
+    ],
+    tracks: [
+      { id: 1, handler: "soun", entry: "mp4a", chunks: ["a1"], tref: atom("chap", u32(2, 3)) },
+      { id: 2, handler: "text", entry: "text", chunks: ["t"], durations: [1_000] },
+      { id: 3, handler: "vide", entry: "avc1", chunks: ["v"] },
+    ],
+  });
+  expect((await readMp4(bytes)).warnings).toBeUndefined();
+
+  const written = await writeMp4(bytes, { tag: {}, chapters: CHAPTERS });
+  const replaced = inspect(written);
+  expect(replaced.tracks.map((track) => [track.trackId, track.handlerType])).toEqual([
+    [1, "soun"],
+    [3, "vide"],
+    [4, "text"],
+  ]);
+  // The new title track comes first; the video track is still listed.
+  expect(replaced.tracks[0]?.chapterTrackIds).toEqual([4, 3]);
+  expect(readSamples(written, 1)).toEqual(["AUDIO-ONE"]);
+  expect(readSamples(written, 3)).toEqual(["PREVIEW"]);
+  expect((await readMp4(written)).chapters).toEqual(READ_BACK);
+
+  const cleared = await writeMp4(written, { tag: {}, chapters: [] });
+  expect(inspect(cleared).tracks.map((track) => [track.trackId, track.chapterTrackIds])).toEqual([
+    [1, [3]],
+    [3, []],
+  ]);
+  expect(readSamples(cleared, 3)).toEqual(["PREVIEW"]);
+});
+
+it("keeps the tracks a chap lists past the 64 IDs the reader looks at", async () => {
+  // 63 IDs no track carries, then the title track, then a picture track as the 65th ID.
+  const filler = Array.from({ length: 63 }, (_, index) => 1_000 + index);
+  const { bytes } = buildMp4({
+    layout: [
+      "moov",
+      { pieces: [audio("a1", "AUDIO-ONE"), titles("t", "Old"), audio("p", "JPEG")] },
+    ],
+    tracks: [
+      {
+        id: 1,
+        handler: "soun",
+        entry: "mp4a",
+        chunks: ["a1"],
+        tref: atom("chap", u32(...filler, 2, 3)),
+      },
+      { id: 2, handler: "text", entry: "text", chunks: ["t"], durations: [1_000] },
+      { id: 3, handler: "vide", entry: "jpeg", chunks: ["p"] },
+    ],
+  });
+  const written = await writeMp4(bytes, { tag: {}, chapters: CHAPTERS });
+  const { tracks } = inspect(written);
+  expect(tracks.map((track) => [track.trackId, track.handlerType])).toEqual([
+    [1, "soun"],
+    [3, "vide"],
+    [4, "text"],
+  ]);
+  expect(readSamples(written, 3)).toEqual(["JPEG"]);
+  // `chapterTrackIds` holds the first 64: the new ID, then the 63 fillers. The
+  // picture track is the 65th and is still in the box.
+  expect(tracks[0]?.chapterTrackIds).toEqual([4, ...filler]);
+  expect(chapIds(written, 1)).toEqual([4, ...filler, 3]);
+  expect((await readMp4(written)).chapters).toEqual(READ_BACK);
 });
 
 it("rejects a file whose chapter samples are interleaved with audio", async () => {

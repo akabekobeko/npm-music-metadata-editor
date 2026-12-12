@@ -310,6 +310,18 @@ it("records chapter picture tracks without reading their samples", () => {
   expect(result.warnings).toEqual([]);
 });
 
+it.each(["jpeg", "png "])(
+  "records a referenced track of %j still images as chapter pictures",
+  (entry) => {
+    const result = read([
+      { id: 1, chap: [2, 3] },
+      text([[textSample("One"), 500]]),
+      { id: 3, handler: "vide", entry },
+    ]);
+    expect(result.pictureTrackIds).toEqual([3]);
+  },
+);
+
 it("does not treat a referenced video track with another codec as chapter pictures", () => {
   const result = read([
     { id: 1, chap: [2, 3] },

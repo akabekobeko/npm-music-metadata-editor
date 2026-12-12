@@ -73,12 +73,29 @@ it("appends chap to an existing tref, after the other references", () => {
   });
 });
 
-it("replaces an existing chap wholesale, keeping its place", () => {
+it("puts the new ID first in an existing chap, keeping its place and the IDs that are not removed", () => {
   const { shape } = rewrite(
     [TKHD, atom("tref", atom("chap", u32(2, 3, 8)), atom("tmcd", u32(9))), MDIA],
     { removed: [2, 3], chapterTrackId: 2 },
   );
-  expect(shape.tref).toEqual(["chap:00000002", "tmcd:00000009"]);
+  expect(shape.tref).toEqual(["chap:0000000200000008", "tmcd:00000009"]);
+});
+
+it("lists the new ID once when the chap already holds it", () => {
+  const { shape } = rewrite([TKHD, atom("tref", atom("chap", u32(8, 6, 6)))], {
+    chapterTrackId: 6,
+  });
+  expect(shape.tref).toEqual(["chap:0000000600000008"]);
+});
+
+it("keeps the IDs past the 64 the reader looks at", () => {
+  const ids = Array.from({ length: 70 }, (_, index) => index + 10);
+  const { shape } = rewrite([TKHD, atom("tref", atom("chap", u32(2, ...ids)))], {
+    removed: [2],
+    chapterTrackId: 2,
+  });
+  const hex = (id: number): string => id.toString(16).padStart(8, "0");
+  expect(shape.tref).toEqual([`chap:${[2, ...ids].map(hex).join("")}`]);
 });
 
 it("only replaces the first chap; later ones just lose the removed IDs", () => {

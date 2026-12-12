@@ -257,7 +257,7 @@ sequenceDiagram
 - **MP4 の読み取り**: Nero と QuickTime の両方を読み、QuickTime を優先します (Nero のほうが件数が多いときだけ Nero)。sample table (`stts` / `stsc` / `stsz` / `stco` / `co64`) のエントリー数、sample の位置と長さは外部入力として扱い、payload やファイルの大きさを超える値は chapter なしとして `Warning` を返します。例外は投げません。
 - **MP4 の書き込み**: 常に 2 形式を書きます。QuickTime の sample は最初の `mdat` の先頭に挿入し、複数箇所の大きさの変化を `stco` / `co64` にまとめて補正します。ファイルと同じ chapter が渡された場合は書き直しません。
 - **Vorbis Comment の書き込み**: 番号を 001 から振り直し、時刻を `HH:MM:SS.mmm` に揃えて書きます。ファイルと同じ chapter が渡された場合は書き直さず、他のツールが書いたエントリー (読み取りが捨てるものを含む) をそのまま残します。
-- **chapter 画像の保護**: MP4 の chapter 画像は読みません。画像の track があるファイルには `Warning` (`MP4_CHAPTER_PICTURES_WARNING_CODE`) を付け、chapter の書き換えは `overwriteChapterPictures: true` がない限り `MmeError` (`chapter-pictures-present`) で拒否します。
+- **chapter 画像の保護**: MP4 の chapter 画像は読みません。画像の track は、`chap` が参照する静止画 (sample entry が `jpeg` または `png `) の track です。`chap` が参照するそれ以外の track は、chapter を書き換えてもファイルと `chap` に残します。画像の track があるファイルには `Warning` (`MP4_CHAPTER_PICTURES_WARNING_CODE`) を付け、chapter の書き換えは `overwriteChapterPictures: true` がない限り `MmeError` (`chapter-pictures-present`) で拒否します。
 - **既存 chapter の保持**: `options.chapters` を省略した書き込みは、どのフォーマットでも chapter に触れません。他のツールが書いた `chpl`、chapter track、`CHAPTERxxx` はそのまま残ります。
 
 ## 8. エラーと警告

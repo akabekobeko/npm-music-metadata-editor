@@ -4,6 +4,7 @@ import type { Atom } from "../../../formats/mp4/atom/types.js";
 import type { ChapterInfo } from "../../../types.js";
 import { flattenChapters } from "../../chapter/flattenChapters.js";
 import { collectTracks } from "../readQuickTimeChapters/collectTracks.js";
+import { isChapterPictureTrack } from "../readQuickTimeChapters/isChapterPictureTrack.js";
 import { resolveChapterTracks } from "../readQuickTimeChapters/resolveChapterTracks.js";
 import type { Mp4Track } from "../readQuickTimeChapters/types.js";
 import { assertChangesAreSafe } from "./assertChangesAreSafe.js";
@@ -38,7 +39,8 @@ type Args = {
  *
  * The existing QuickTime chapters are located (every title and picture track
  * that any `chap` reference lists, and the bytes of their samples) and
- * marked for removal. When there are chapters
+ * marked for removal. A listed track of any other kind stays in the file and
+ * keeps its reference (see `rewriteChapterReference`). When there are chapters
  * to write, their title samples take the place of the old ones, or go to the
  * front of the first `mdat` when the file had none; the new track gets the
  * lowest free `track_ID` above the remaining tracks, and the first audio
@@ -67,7 +69,7 @@ export const planMp4Chapters = ({
   // Every track any `chap` lists goes, not only the ones a reader picks:
   // whatever stayed referenced would read back as the old chapters.
   const referenced = referencedTracks(tracks);
-  const pictureTracks = referenced.filter((track) => track.sampleEntryType === "jpeg");
+  const pictureTracks = referenced.filter(isChapterPictureTrack);
   const titleTracks = referenced.filter((track) => track.handlerType === "text");
   if (pictureTracks.length > 0 && !overwriteChapterPictures) {
     throw createMmeError({

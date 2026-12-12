@@ -30,7 +30,7 @@ parseMp4 ──┬─ readNeroChapters       moov.udta.chpl
 1. `moov` 直下の全 `trak` について、`tkhd` の track_ID、`hdlr` の handler type、`mdhd` の timescale を集める
 2. `tref` / `chap` を持つ track を先頭から探し、最初に見つかった `chap` の ID 一覧を使う
 3. 一覧の ID のうち、handler type が `text` である最初の track を title の track とする。なければ chapter なし
-4. 一覧の ID のうち、`stsd` の sample entry が `jpeg` である track を chapter 画像の track として記録する。画像の sample は読まない
+4. 一覧の ID のうち、`stsd` の sample entry が静止画 (`jpeg` または `png `) である track を chapter 画像の track として記録する。画像の sample は読まない。それ以外の種類の track (動画の codec、字幕など) は chapter 画像として扱わない
 5. `stts` / `stsc` / `stsz` / `stco` (または `co64`) から、sample ごとの長さ、offset、サイズを求める
 6. sample を読む。先頭 2 バイトが title の長さ、続くバイト列を UTF-8 として復号する。後続の `encd` は読まない
    - title が UTF-16 の BOM (`FE FF` / `FF FE`) で始まる場合は UTF-16 として復号する。FFmpeg の `mov_read_chapters` と同じ判定
@@ -76,7 +76,7 @@ parseMp4 ──┬─ readNeroChapters       moov.udta.chpl
 | QuickTime の sample 数 | 10,000 | 打ち切って `Warning` |
 | title 1 件のバイト数 | 65,535 (長さが 2 バイトのため形式上の最大) | — |
 | `stts` / `stsc` / `stsz` / `stco` / `co64` のエントリー数 | atom の payload の大きさから求まる数 | 宣言された数が payload を超えたら chapter なし |
-| `chap` 1 つから読む track_ID の数 | 64 | 超えた分は読まない |
+| `chap` 1 つから読む track_ID の数 | 64 | 超えた分は読まない。書き込みでは、超えた分の ID も `chap` に残す ([書き込み](mp4-write.md)) |
 | sample のサイズの合計 | ファイルの大きさ | 超えたら chapter なし。同じ位置を指す sample を並べて、小さなファイルから巨大な title の一覧を作らせないため |
 
 sample 数の上限は定数 (`MAX_QUICKTIME_CHAPTERS`) にまとめます。ATL.NET のテスト データの最大は 260 件です。
