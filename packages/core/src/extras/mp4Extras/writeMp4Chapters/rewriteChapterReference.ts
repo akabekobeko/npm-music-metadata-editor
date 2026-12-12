@@ -21,9 +21,13 @@ type Args = {
  *
  * - IDs of removed tracks are taken out of every `chap`. A `chap` left
  *   without IDs is dropped, and so is a `tref` left without boxes.
- * - With `chapterTrackId`, the track's first `chap` is replaced by one
- *   listing only that ID. Without a `chap` one is appended to `tref`; without
- *   a `tref` one is appended to the `trak`.
+ * - With `chapterTrackId`, the track's first `chap` lists that ID first,
+ *   followed by the IDs it already listed that are not removed. A track the
+ *   chapter rewrite does not take out (chapter pictures in a codec it does
+ *   not recognize, or one past the number of IDs the reader looks at) thus
+ *   stays referenced instead of being left orphaned in the file. Without a
+ *   `chap` one is appended to `tref`; without a `tref` one is appended to
+ *   the `trak`.
  *
  * Other reference types (`tmcd`, `sync`, …) are kept byte for byte, as are
  * bytes at the end of `tref` that do not form a box. A `trak` that needs no
@@ -93,10 +97,11 @@ const rewriteTref = ({
     const ids = Array.from({ length: count }, (_, index) =>
       view.readUInt32BE(box.payloadOffset + index * 4),
     );
+    const remaining = ids.filter((id) => !removedTrackIds.has(id));
     const kept =
       box === firstChap && chapterTrackId !== undefined
-        ? [chapterTrackId]
-        : ids.filter((id) => !removedTrackIds.has(id));
+        ? [chapterTrackId, ...remaining.filter((id) => id !== chapterTrackId)]
+        : remaining;
     if (kept.length === ids.length && kept.every((id, index) => id === ids[index])) {
       return [sliceAtom(source, box)];
     }

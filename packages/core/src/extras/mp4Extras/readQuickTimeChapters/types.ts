@@ -49,6 +49,6 @@ export type ChapterTracks = {
   readonly referrer: Mp4Track;
   /** Referenced text track holding the titles, when there is one. */
   readonly titleTrack?: Mp4Track;
-  /** Referenced tracks holding chapter pictures (`jpeg` samples). */
+  /** Referenced tracks holding chapter pictures (still images: `jpeg` or `png ` samples). */
   readonly pictureTracks: readonly Mp4Track[];
 };
