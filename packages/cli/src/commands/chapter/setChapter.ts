@@ -62,8 +62,12 @@ const fillChapters = (
     chapters,
     ...(durationMs === undefined ? {} : { durationMs }),
   });
-  const ids = collectIds(filled);
-  const duplicate = ids.find((id, index) => ids.indexOf(id) !== index);
+  const seenIds = new Set<string>();
+  const duplicate = collectIds(filled).find((id) => {
+    const seen = seenIds.has(id);
+    seenIds.add(id);
+    return seen;
+  });
   if (duplicate !== undefined) {
     throw new CommanderError(
       ExitCode.Usage,
