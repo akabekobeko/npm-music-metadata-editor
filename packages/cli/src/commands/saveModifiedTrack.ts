@@ -1,6 +1,19 @@
 import { type Track, type WriteOptions, writeMetadata } from "@akabeko/music-metadata-editor";
 import { writeAtomic } from "./write/writeAtomic.js";
 
+/** Arguments accepted by {@link saveModifiedTrack}. */
+type Args = {
+  /** Source file to overwrite. */
+  readonly path: string;
+  /** Modified track to persist. */
+  readonly track: Track;
+  /**
+   * Allow a chapter write that removes the chapter pictures an MP4 file
+   * already has. Forwarded as `WriteOptions.overwriteChapterPictures`.
+   */
+  readonly overwriteChapterPictures?: boolean;
+};
+
 /**
  * Project a `Track` into the `WriteOptions` shape `writeMetadata` accepts.
  *
@@ -28,11 +41,15 @@ const projectWriteOptions = (track: Track): WriteOptions => ({
  * (pictures / chapters / lyrics) and writes back in place. Atomicity comes
  * from the same `tmp + rename` helper the `mme write` file branch uses, so
  * partial writes never leave the destination half-rewritten.
- *
- * @param path - Source file to overwrite.
- * @param track - Modified track to persist.
  */
-export const saveModifiedTrack = async (path: string, track: Track): Promise<void> => {
-  const bytes = await writeMetadata(path, projectWriteOptions(track));
+export const saveModifiedTrack = async ({
+  path,
+  track,
+  overwriteChapterPictures,
+}: Args): Promise<void> => {
+  const bytes = await writeMetadata(path, {
+    ...projectWriteOptions(track),
+    ...(overwriteChapterPictures === true ? { overwriteChapterPictures: true } : {}),
+  });
   await writeAtomic(path, bytes);
 };

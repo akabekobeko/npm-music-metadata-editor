@@ -43,7 +43,8 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "test:watch": "vitest",
-    "fixtures:mp3": "tsx scripts/fixtures/mp3.ts"
+    "fixtures:mp3": "tsx scripts/fixtures/mp3.ts",
+    "fixtures:chapter": "tsx scripts/fixtures/chapter.ts"
   },
   "dependencies": {
     "@akabeko/music-metadata-editor": "workspace:^",

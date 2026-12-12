@@ -43,11 +43,15 @@ Nero と Vorbis Comment は `id` も終了時刻も持ちません。これら�
 | --- | --- | --- |
 | `startMs` が有限の数値 | 必須 | 必須。0 以上も検査する |
 | `id` が空でない文字列 | 必須 | 指定した場合のみ検査 |
-| `endMs` が有限で `startMs` より大きい | 必須 | 指定した場合のみ検査 |
+| `endMs` が有限で `startMs` 以上 | 必須 (`startMs` より大きい) | 指定した場合のみ検査。`startMs` と同じ値を認める |
 | `id` が一意 | 必須 | 指定したものの間で検査 |
 | `startMs` が厳密に単調増加 | 必須 | 並び順は不問。**同じ `startMs` の重複だけ** を拒否する |
 
+`endMs` が `startMs` と同じ値を認めるのは、曲の長さが分からない、または最後の chapter が曲の長さ以降に始まる場合に、`normalizeChapters` が `endMs` を `startMs` と同じ値で補うためです。`list` の出力を `set` に渡せるよう、core の書き込み時の検証 (`endMs >= startMs`) と規則を揃えます。
+
 `subChapters` を含む JSON は ID3v2 では従来どおり書けます。それ以外のフォーマットでは平坦化されます。
+
+`id` と `endMs` を省略できるのは最上位の chapter だけです。`subChapters` の中の chapter は正規化せずそのまま書くため、`id` と `endMs` を必須とし、同じ規則で検査します。`id` の一意性は階層全体で検査します。補った `id` (`chp<n>`) が `subChapters` の中の `id` と重なった場合も usage error にします。
 
 ## 時刻付きテキスト
 
@@ -86,7 +90,9 @@ Nero と Vorbis Comment は `id` も終了時刻も持ちません。これら�
 | `set` | エラー。`[mme] error: <FORMAT> does not support chapters` を出し、ファイルは変更しない |
 | `clear` | 何もせず成功。削除するものがないため |
 
-終了コードは既存の体系 (`docs/pkg/cli/` の設計) にあわせて実装時に決めます。v1.2 は成功と表示して何も書かないため、挙動の変更になります。
+`set` の終了コードは `3` (`UnsupportedFormat`) です。「フォーマットが対応していない」という既存の意味を、コマンドが書き込む内容をフォーマットが持てない場合に広げます。v1.2 は成功と表示して何も書かないため、挙動の変更になります。
+
+`clear` は stderr に `[mme] note: <FORMAT> does not support chapters; nothing to clear` を出します。
 
 ## 既存の chapter 画像の上書き
 
@@ -106,7 +112,7 @@ $ mme chapter set book.m4b --json chapters.json --overwrite-pictures
 [mme] wrote: book.m4b
 ```
 
-- 判定は core に任せる。`saveTrack` に `overwriteChapterPictures` を渡し、拒否の `MmeError` を受けたら上の文言に変換する
+- 判定は core に任せる。`saveTrack` に `overwriteChapterPictures` を渡し、拒否の `MmeError` を受けたら上の文言に変換する。拒否の終了コードは `1` (`Failure`)
 - chapter 画像のないファイルと、MP4 以外のフォーマットでは、オプションの有無で動作は変わらない
 - `list` は画像の track があることを stderr に 1 行で知らせる (読み取りの `Warning` を既存の仕組みで表示する)
 - `mme write` など chapter を変更しないコマンドは画像に触れない。オプションも持たない。これらのコマンドは読み込んだ chapter をそのまま core へ渡すが、core はファイルと同じ chapter を書き直さない ([MP4 chapter の書き込み](../architecture/mp4-write.md) の「変更のない chapter」)
@@ -122,7 +128,8 @@ $ mme chapter set book.m4b --json chapters.json --overwrite-pictures
 
 - 対象は `url` / `picture` / `subChapters` と件数の超過
 - `endMs` が落ちること (Nero / Vorbis Comment) は、形式の性質なので案内しない
-- 判定は `getChapterSupport` の `fields` と `maxCount` で行う
+- 判定は `getChapterSupport` の `fields` と `maxCount` で行う。MP4 の Nero 側だけの上限は `cappedCopy` で判定する ([chapter モデル](../architecture/chapter-model.md))
+- 階層を持てないフォーマットでは葉の chapter だけが書かれるため、`url` / `picture` と件数は葉について数える
 
 ## ファイル配置
 
@@ -137,7 +144,14 @@ packages/cli/src/commands/chapter/
   formatChaptersText.ts       新規
   validateChapters.ts         規則の変更
   describeDroppedFields.ts    新規
+  readChapterSource.ts        新規。--json / --text の入力 (ファイルまたは標準入力) を読む
+  saveChapters.ts             新規。set / clear 共通の書き込みと、拒否の文言変換
+  types.ts                    新規。入力の型 (ChapterDraft + subChapters)
 ```
+
+時刻の解釈と書式は、core が公開する `parseChapterTimecode` / `formatChapterTimecode` をそのまま使います。CLI に同じ仕様の関数は持ちません。
+
+`[mme] error: ...` の形式と終了コードを command から指定するため、`src/errors/cliError.ts` (`createCliError`) を追加します。
 
 ## テスト
 

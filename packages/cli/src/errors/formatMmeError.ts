@@ -1,5 +1,6 @@
 import { isMmeError } from "@akabeko/music-metadata-editor";
 import { CommanderError } from "commander";
+import { isCliError } from "./cliError.js";
 import { ExitCode, type ExitCodeValue, exitCodeForMmeError } from "./exitCodes.js";
 
 /** Result of {@link formatMmeError}. */
@@ -52,6 +53,7 @@ const COMMANDER_NORMAL_EXIT_CODES: ReadonlySet<string> = new Set([
  * - `MmeError` → `[mme:<code>] <message>` plus the table lookup in
  *   {@link exitCodeForMmeError}, falling back to {@link ExitCode.Failure}
  *   when the code is unmapped (the table is intentionally sparse).
+ * - `CliError` → `[mme] error: <message>` plus the exit code it carries.
  * - `CommanderError` whose code is a normal exit (`--help` / `--version`)
  *   → empty message + {@link ExitCode.Success}.
  * - `CommanderError` otherwise → `[mme] <message>` + {@link ExitCode.Usage}.
@@ -67,6 +69,10 @@ export const formatMmeError = (error: unknown): FormattedError => {
   if (isMmeError(error)) {
     const exitCode = exitCodeForMmeError[error.code] ?? ExitCode.Failure;
     return { message: `[mme:${error.code}] ${error.message}`, exitCode };
+  }
+
+  if (isCliError(error)) {
+    return { message: `[mme] error: ${error.message}`, exitCode: error.exitCode };
   }
 
   if (error instanceof CommanderError) {

@@ -31,7 +31,11 @@ it.each<AudioFormat>(["flac", "ogg", "opus"])(
 it.each<AudioFormat>(["mp4", "m4a"])(
   "reports endMs / title support without a count limit for %s (MP4)",
   (format) => {
-    expect(getChapterSupport(format)).toEqual({ supported: true, fields: ["endMs", "title"] });
+    expect(getChapterSupport(format)).toEqual({
+      supported: true,
+      fields: ["endMs", "title"],
+      cappedCopy: { name: "Nero list", maxCount: 255 },
+    });
     expect(getChapterSupport(format).maxCount).toBeUndefined();
   },
 );

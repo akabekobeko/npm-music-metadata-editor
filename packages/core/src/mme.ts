@@ -30,6 +30,8 @@ export { saveTrack } from "./api/saveTrack.js";
 export { writeMetadata } from "./api/writeMetadata.js";
 export type { MmeError, MmeErrorCode } from "./errors/mmeError.js";
 export { createMmeError, isMmeError } from "./errors/mmeError.js";
+export { formatChapterTimecode } from "./extras/chapter/converters/formatChapterTimecode.js";
+export { parseChapterTimecode } from "./extras/chapter/converters/parseChapterTimecode.js";
 export type { ChapterSupport } from "./extras/chapter/getChapterSupport.js";
 export { getChapterSupport } from "./extras/chapter/getChapterSupport.js";
 export type { ChapterDraft } from "./extras/chapter/normalizeChapters.js";

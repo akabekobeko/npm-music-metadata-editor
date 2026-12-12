@@ -54,8 +54,8 @@ For a complete flag listing on any subcommand, use `mme help <subcommand>` or `m
 | `mme picture extract <file>` | Extract one embedded picture to a file or stdout. |
 | `mme picture set <file>` | Embed a picture; `--replace` swaps existing entries. |
 | `mme picture clear <file>` | Remove embedded pictures (optionally scoped by `--kind`). |
-| `mme chapter list <file>` | List chapter marks (JSON or `--pretty` table). |
-| `mme chapter set <file>` | Replace the chapter list from a JSON document. |
+| `mme chapter list <file>` | List chapter marks (JSON, `--pretty` table or `--text` timed text). |
+| `mme chapter set <file>` | Replace the chapter list from `--json` or `--text` (timed text). |
 | `mme chapter clear <file>` | Remove every chapter mark. |
 | `mme lyrics get <file>` | Print lyrics as `text` (default), `lrc`, or `json`. |
 | `mme lyrics set <file>` | Embed lyrics from a `--text` / `--lrc` / `--json` source. |
@@ -73,6 +73,88 @@ For a complete flag listing on any subcommand, use `mme help <subcommand>` or `m
 
 The CLI also honors the [NO_COLOR](https://no-color.org/) and [FORCE_COLOR](https://force-color.org/) environment variables.
 
+## Chapters
+
+`mme chapter` works on MP3 / WAV / AIFF (ID3v2), MP4 / M4A / M4B (Nero and QuickTime chapters) and FLAC / Ogg Vorbis / Opus (Vorbis Comment).
+
+```sh
+# JSON (default), a table, or timed text
+mme chapter list song.m4a
+mme chapter list song.m4a --pretty
+mme chapter list song.m4a --text
+
+# Replace the chapters from JSON or timed text (`-` reads stdin)
+mme chapter set song.flac --json chapters.json
+mme chapter set song.flac --text chapters.txt
+mme chapter list song.m4a --text | mme chapter set song.opus --text -
+
+# Remove every chapter
+mme chapter clear song.mp3
+```
+
+### JSON
+
+`set --json` takes an array of chapters. Only `startMs` is required; `id` and `endMs` may be omitted, and the order is free.
+
+```json
+[
+  { "startMs": 0, "title": "Intro" },
+  { "startMs": 15000, "title": "Creating a new production", "url": "https://example.com/" }
+]
+```
+
+- Chapters are sorted by `startMs`. A missing `endMs` becomes the start of the next chapter (the track's end for the last one), and a missing `id` becomes `chp<n>`.
+- The output of `mme chapter list` can be passed back to `set --json` as is.
+- Invalid input is a usage error (exit `2`): a negative or non-numeric `startMs`, two chapters with the same `startMs`, an `endMs` before `startMs`, an empty or duplicate `id`.
+- Chapters nested in `subChapters` are written as given, so each of them needs `id` and `endMs`. Formats other than ID3v2 keep only the innermost chapters.
+
+### Timed text
+
+`list --text` and `set --text` use one line per chapter: the start time, a space and the title.
+
+```
+00:00:00.000 Intro
+00:00:15.000 Creating a new production
+00:01:51.500 Get a free account!
+```
+
+- `set --text` accepts `H:MM:SS` and `MM:SS`, with or without a fraction (`.mmm`). The title may be left out. Blank lines and lines starting with `#` are skipped. The file is read as UTF-8; a leading BOM is ignored.
+- A line that does not start with a time is a usage error (exit `2`) that names the line number.
+- Timed text carries only the start time and the title. Passing `list --text` output to `set --text` drops `url`, `picture`, end times and nesting — use JSON to keep them.
+- `--json` and `--text` cannot be combined, and `set` needs one of them. `--pretty` and `--text` cannot be combined either.
+
+### What a format cannot store
+
+When the input has something the target format cannot keep, `set` says so on stderr and writes the rest:
+
+```
+[mme] note: FLAC cannot store chapter pictures; 3 dropped
+[mme] note: M4A stores at most 255 chapters in the Nero list; 5 not written there
+```
+
+WMA and APE cannot carry chapters at all. `list` prints an empty list, `clear` does nothing and succeeds, and `set` fails with exit `3` without touching the file:
+
+```
+[mme] error: WMA does not support chapters
+```
+
+> Changed in v1.3: `set` on WMA / APE used to report success while writing nothing.
+
+### Chapter pictures in MP4
+
+Some MP4 / M4B files carry a picture per chapter. `mme` does not read or write those pictures, and rewriting the chapters would remove them, so `set` and `clear` refuse unless `--overwrite-pictures` is given. `list` reports the pictures with a warning on stderr.
+
+```
+$ mme chapter set book.m4b --json chapters.json
+[mme] error: book.m4b has chapter pictures that would be removed; pass --overwrite-pictures to replace the chapters
+
+$ mme chapter set book.m4b --json chapters.json --overwrite-pictures
+[mme] note: chapter pictures removed
+[mme] wrote: book.m4b
+```
+
+The option changes nothing for files without chapter pictures or for other formats. Commands that do not edit chapters (`mme write`, `mme picture`, `mme lyrics`) leave the pictures alone.
+
 ## Exit codes
 
 The exit codes are the same shape as the rest of the project. The canonical source of truth is [`docs/pkg/cli/plan/phase-01-foundation.md`](../../docs/pkg/cli/plan/phase-01-foundation.md); the table is mirrored here for quick reference.
@@ -82,7 +164,7 @@ The exit codes are the same shape as the rest of the project. The canonical sour
 | `0` | Success. |
 | `1` | Generic / unclassified failure (also the fallback for unmapped `MmeError` codes). |
 | `2` | Misuse — argument parsing failed (commander), including `--quiet --verbose` together. |
-| `3` | Format detection failed or no reader/writer is registered (`MmeError.code === "unsupported-format"`). |
+| `3` | Format detection failed or no reader/writer is registered (`MmeError.code === "unsupported-format"`), or the format cannot carry what the command writes (`mme chapter set` on WMA / APE). |
 | `4` | File / stream I/O failure (`ENOENT`, `EACCES`, …). |
 | `5` | A tag block was found but its bytes were structurally invalid (`MmeError.code === "invalid-tag"`). |
 

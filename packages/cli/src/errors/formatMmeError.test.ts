@@ -1,6 +1,7 @@
 import { createMmeError } from "@akabeko/music-metadata-editor";
 import { CommanderError } from "commander";
 import { expect, it } from "vitest";
+import { createCliError } from "./cliError.js";
 import { ExitCode } from "./exitCodes.js";
 import { formatMmeError } from "./formatMmeError.js";
 
@@ -30,6 +31,16 @@ it("returns empty message + Success for commander help / version exits", () => {
   const version = new CommanderError(0, "commander.version", "1.0.0");
   expect(formatMmeError(help)).toEqual({ message: "", exitCode: ExitCode.Success });
   expect(formatMmeError(version)).toEqual({ message: "", exitCode: ExitCode.Success });
+});
+
+it("prints a CliError as an error line with the exit code it carries", () => {
+  expect(formatMmeError(createCliError({ message: "WMA does not support chapters" }))).toEqual({
+    message: "[mme] error: WMA does not support chapters",
+    exitCode: ExitCode.Failure,
+  });
+  expect(
+    formatMmeError(createCliError({ message: "nope", exitCode: ExitCode.UnsupportedFormat })),
+  ).toEqual({ message: "[mme] error: nope", exitCode: ExitCode.UnsupportedFormat });
 });
 
 it("maps other CommanderError instances to Usage exit code", () => {

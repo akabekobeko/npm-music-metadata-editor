@@ -195,6 +195,6 @@ export const setPicture = async (args: Args): Promise<SetPictureResult> => {
     replace: args.replace,
     scopedKind,
   });
-  await saveModifiedTrack(args.file, { ...track, pictures: nextPictures });
+  await saveModifiedTrack({ path: args.file, track: { ...track, pictures: nextPictures } });
   return { stdout: "", stderr: `[mme] wrote: ${args.file}\n` };
 };

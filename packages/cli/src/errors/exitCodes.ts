@@ -14,7 +14,10 @@ export const ExitCode = {
   Failure: 1,
   /** Misuse: argument parsing failure raised by commander. */
   Usage: 2,
-  /** Format detection failed or no reader/writer is registered. */
+  /**
+   * Format detection failed, no reader/writer is registered, or the format
+   * cannot carry what the command writes (`mme chapter set` on WMA / APE).
+   */
   UnsupportedFormat: 3,
   /** File / stream I/O failure (e.g. ENOENT, EACCES). */
   IoError: 4,
