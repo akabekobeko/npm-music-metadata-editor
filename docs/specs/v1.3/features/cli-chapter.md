@@ -129,6 +129,7 @@ $ mme chapter set book.m4b --json chapters.json --overwrite-pictures
 - 対象は `url` / `picture` / `subChapters` と件数の超過
 - `endMs` が落ちること (Nero / Vorbis Comment) は、形式の性質なので案内しない
 - 判定は `getChapterSupport` の `fields` と `maxCount` で行う。MP4 の Nero 側だけの上限は `cappedCopy` で判定する ([chapter モデル](../architecture/chapter-model.md))
+- `maxCount` を超えた件数の案内は、保存後のファイルを読み直して実際に欠けた件数で出す。core はファイルと同じ chapter を書き直さないため、上限を超える一覧でも、ファイルに既にある一覧と同じなら打ち切られない (256 件以上の `CHAP` を持つ MP3 に同じ一覧を渡した場合など)
 - どのフォーマットも階層を持てず、葉の chapter だけが書かれるため、`url` / `picture` と件数は葉について数える
 
 ## ファイル配置

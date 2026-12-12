@@ -458,6 +458,66 @@ it("set keeps the url on FLAC without a note", async () => {
   expect((await listChapters(file))[0]?.url).toBe("https://example.com/");
 });
 
+/**
+ * Replace the ID3v2 tag of an MP3 with a v2.3 tag of `count` bare `CHAP`
+ * frames, as another tool could write it (core itself stops at 255).
+ */
+const writeChapFrames = async (file: string, count: number): Promise<void> => {
+  const source = await readFile(file);
+  const hasTag = source.subarray(0, 3).toString("latin1") === "ID3";
+  const tagSize = hasTag
+    ? 10 +
+      ((source[6] ?? 0) << 21) +
+      ((source[7] ?? 0) << 14) +
+      ((source[8] ?? 0) << 7) +
+      (source[9] ?? 0)
+    : 0;
+  const frames = Array.from({ length: count }, (_, i) => {
+    const body = Buffer.concat([
+      Buffer.from(`c${i}\0`, "latin1"),
+      Buffer.alloc(8),
+      Buffer.alloc(8, 0xff),
+    ]);
+    body.writeUInt32BE(i * 1000, body.length - 16);
+    body.writeUInt32BE((i + 1) * 1000, body.length - 12);
+    const header = Buffer.alloc(10);
+    header.write("CHAP", 0, "latin1");
+    header.writeUInt32BE(body.length, 4);
+    return Buffer.concat([header, body]);
+  });
+  const payload = Buffer.concat(frames);
+  const header = Buffer.from([0x49, 0x44, 0x33, 3, 0, 0, 0, 0, 0, 0]);
+  header[6] = (payload.length >> 21) & 0x7f;
+  header[7] = (payload.length >> 14) & 0x7f;
+  header[8] = (payload.length >> 7) & 0x7f;
+  header[9] = payload.length & 0x7f;
+  await writeFile(file, Buffer.concat([header, payload, source.subarray(tagSize)]));
+};
+
+it("set notes the chapters past the ID3v2 limit only when they are not written", async () => {
+  const file = await prepare("mp3/sample.mp3");
+  await writeChapFrames(file, 300);
+  const listed = await listChapters(file);
+  expect(listed).toHaveLength(300);
+
+  // The same list as in the file: core keeps the frames, so nothing is cut.
+  const samePath = await writeDocument("same.json", JSON.stringify(listed));
+  const same = await runCli(["chapter", "set", file, "--json", samePath]);
+  expect(same.exitCode).toBe(ExitCode.Success);
+  expect(same.stderr).toBe(`[mme] wrote: ${file}\n`);
+  expect(await listChapters(file)).toHaveLength(300);
+
+  // A changed list is rewritten, and the rewrite stops at 255.
+  const edited = listed.map((chapter, i) => (i === 0 ? { ...chapter, title: "Edited" } : chapter));
+  const editedPath = await writeDocument("edited.json", JSON.stringify(edited));
+  const changed = await runCli(["chapter", "set", file, "--json", editedPath]);
+  expect(changed.exitCode).toBe(ExitCode.Success);
+  expect(changed.stderr).toBe(
+    `[mme] note: MP3 stores at most 255 chapters; 45 not written\n[mme] wrote: ${file}\n`,
+  );
+  expect(await listChapters(file)).toHaveLength(255);
+});
+
 it("set notes the chapters past the Nero limit of MP4", async () => {
   const file = await prepare("mp4/basic.m4a");
   const text = Array.from(

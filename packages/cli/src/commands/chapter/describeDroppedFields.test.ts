@@ -107,6 +107,17 @@ it("reports chapters past the format's count limit", () => {
   ]);
 });
 
+it("counts only the chapters missing from the saved file when its count is known", () => {
+  const support = getChapterSupport("mp3");
+  const chapters = sequence(300);
+  expect(describeDroppedFields({ chapters, support, formatName: "MP3", storedCount: 300 })).toEqual(
+    [],
+  );
+  expect(describeDroppedFields({ chapters, support, formatName: "MP3", storedCount: 255 })).toEqual(
+    ["MP3 stores at most 255 chapters; 45 not written"],
+  );
+});
+
 it("reports chapters past the limit of the Nero copy of MP4", () => {
   const support = getChapterSupport("m4a");
   expect(describeDroppedFields({ chapters: sequence(255), support, formatName: "M4A" })).toEqual(

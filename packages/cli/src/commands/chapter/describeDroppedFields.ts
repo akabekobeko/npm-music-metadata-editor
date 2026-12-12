@@ -8,6 +8,13 @@ type Args = {
   readonly support: ChapterSupport;
   /** Display name of the target format (e.g. `FLAC`). */
   readonly formatName: string;
+  /**
+   * Number of chapters the file reads as after the save, when known. Core
+   * leaves the chapters alone when the list equals the one in the file, so a
+   * list longer than `maxCount` is not necessarily cut. With this set, the
+   * count note reports the chapters that are actually missing.
+   */
+  readonly storedCount?: number;
 };
 
 /**
@@ -44,7 +51,12 @@ const allChapters = (chapters: readonly ChapterInfo[]): readonly ChapterInfo[] =
  * @returns Messages without the `[mme] note: ` prefix; empty when everything
  *   is kept.
  */
-export const describeDroppedFields = ({ chapters, support, formatName }: Args): string[] => {
+export const describeDroppedFields = ({
+  chapters,
+  support,
+  formatName,
+  storedCount,
+}: Args): string[] => {
   const keeps = (field: ChapterSupport["fields"][number]): boolean =>
     support.fields.includes(field);
   const all = allChapters(chapters);
@@ -67,9 +79,13 @@ export const describeDroppedFields = ({ chapters, support, formatName }: Args): 
     notes.push(`${formatName} cannot store chapter pictures; ${pictures} dropped`);
   }
 
-  if (support.maxCount !== undefined && written.length > support.maxCount) {
+  const overLimit =
+    support.maxCount === undefined
+      ? 0
+      : written.length - Math.max(support.maxCount, storedCount ?? 0);
+  if (support.maxCount !== undefined && overLimit > 0) {
     notes.push(
-      `${formatName} stores at most ${support.maxCount} chapters; ${written.length - support.maxCount} not written`,
+      `${formatName} stores at most ${support.maxCount} chapters; ${overLimit} not written`,
     );
   }
 
