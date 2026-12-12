@@ -91,9 +91,9 @@ This document maps each tag format to the common `TagData` shape exposed by `loa
 | `title` | `TIT2` sub-frame | title (up to 255 bytes) | text sample | `CHAPTER<nnn>NAME` |
 | `url` | `WXXX` sub-frame | — | — | `CHAPTER<nnn>URL` |
 | `picture` | `APIC` sub-frame | — | — (pictures already in the file are protected, see below) | — |
-| `subChapters` | read from nested `CTOC`; flattened on write (see below) | — (flattened) | — (flattened) | — (flattened) |
+| `subChapters` | — (flattened) | — (flattened) | — (flattened) | — (flattened) |
 | `id` | Element ID (kept) | generated (`chp1`, `chp2`, ...) | generated (`chp1`, `chp2`, ...) | the number in the key (`CHAPTER001` → `"001"`) |
-| Count limit | 255, sub-chapters included (more is an error) | 255 | none (10,000 on read) | 999 |
+| Count limit | 255 | 255 | none (10,000 on read) | 999 |
 
 ### Notes on chapters
 
@@ -101,8 +101,9 @@ This document maps each tag format to the common `TagData` shape exposed by `loa
 - **MP4** always writes both forms. On read the QuickTime form wins, unless the Nero list holds more chapters. When the two disagree a `Warning` (`mp4-chapter-mismatch`) names the form that was used. M4B files resolve to `mp4` / `m4a` and take the same path.
 - **MP4 chapter pictures** are not read. A file that has a chapter picture track gets the `Warning` `mp4-chapter-pictures`, and replacing its chapters throws `MmeError` (`chapter-pictures-present`) unless `overwriteChapterPictures: true` is passed, because the rewrite removes the pictures.
 - **Vorbis Comment** keys match `^CHAPTER(\d{1,3})(NAME|URL)?$` (case-insensitive). Numbers starting at 000 are accepted on read; the writer renumbers from 001. Times accept `HH:MM:SS.mmm`, `MM:SS.mmm` and `,` as the decimal separator; the writer always emits `HH:MM:SS.mmm`. Chapters equal to the ones the file already reads as are not rewritten, so the existing entries stay as they are.
-- **ID3v2** reads a hierarchy from nested `CTOC` frames into `subChapters`, but does not write one: parents and children are all written as `CHAP` frames under a single top-level `CTOC`, so the list reads back flat. That `CTOC` holds at most 255 entries; writing more chapters (sub-chapters included) fails with `MmeError` (`invalid-tag`). `getChapterSupport` still lists `subChapters` for ID3v2 and reports no `maxCount` (issue #137).
-- A hierarchy (`subChapters`) written to a format other than ID3v2 keeps only its leaf chapters.
+- **ID3v2** writes every chapter as a `CHAP` frame, listed in one top-level `CTOC`, in the order given. That `CTOC` holds at most 255 entries; chapters past it are not written. A tag with nested `CTOC` frames is read as a flat list of its chapters, in table-of-contents order.
+- A hierarchy (`subChapters`) keeps only its leaf chapters on write, in every format. `subChapters` is never set on read.
+- Chapters equal to the ones the file already reads as are not rewritten, in every format. Saving a loaded `Track` after editing something else therefore keeps nested `CTOC` frames written by other tools. The byte offsets of a kept `CHAP` are set to unused (`0xFFFFFFFF`), because a rewrite moves the audio; players then seek by time. The exception is an ID3v2 tag written as another version (an MP3 with a v2.4 tag is written as v2.3 by default): its chapters are rebuilt, because the frames embedded in `CHAP` are laid out differently.
 - Omitting `WriteOptions.chapters` leaves the chapters in the file untouched in every format, including chapters written by other tools.
 
 ## Fields not mapped to TagData

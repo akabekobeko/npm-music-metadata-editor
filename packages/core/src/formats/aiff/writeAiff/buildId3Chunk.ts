@@ -1,4 +1,6 @@
 import { Buffer } from "node:buffer";
+import { clearChapByteOffsets } from "../../../extras/id3v2Extras/clearChapByteOffsets.js";
+import { matchesId3v2Chapters } from "../../../extras/id3v2Extras/matchesId3v2Chapters.js";
 import {
   EXTRA_FRAME_IDS,
   synthesizeExtraFrames,
@@ -40,27 +42,46 @@ type Args = {
  * @returns The encoded chunk (header + payload + optional pad byte), or an
  *   empty `Uint8Array` when no chunk should be written.
  */
-export const buildId3Chunk = ({ tag, existing, pictures, chapters, lyrics }: Args): Uint8Array => {
+export const buildId3Chunk = ({
+  tag,
+  existing,
+  pictures,
+  chapters: requestedChapters,
+  lyrics,
+}: Args): Uint8Array => {
   const existingTag = existing === undefined ? undefined : parseId3v2(existing);
+  const sourceVersion = existingTag?.majorVersion;
+  const majorVersion: Id3v2MajorVersion =
+    sourceVersion === 3 || sourceVersion === 4 ? sourceVersion : 3;
+  const writerVersion: 3 | 4 = majorVersion === 4 ? 4 : 3;
+  // Chapters the tag already reads as are left alone: a loaded track hands
+  // them back on every save, and a rewrite would flatten a nested `CTOC`.
+  const chapters =
+    requestedChapters === undefined ||
+    matchesId3v2Chapters({
+      tag: existingTag,
+      chapters: requestedChapters,
+      majorVersion: writerVersion,
+    })
+      ? undefined
+      : requestedChapters;
   const hasTagFields = Object.values(tag).some((value) => hasTagValue(value));
   const hasExtras = pictures !== undefined || chapters !== undefined || lyrics !== undefined;
   if (existingTag === undefined && !hasTagFields && !hasExtras) {
     return new Uint8Array();
   }
 
-  const sourceVersion = existingTag?.majorVersion;
-  const majorVersion: Id3v2MajorVersion =
-    sourceVersion === 3 || sourceVersion === 4 ? sourceVersion : 3;
-  const writerVersion: 3 | 4 = majorVersion === 4 ? 4 : 3;
-
   const known = new Set(KNOWN_FRAME_IDS);
   const overridden = pickOverriddenIds({ pictures, chapters, lyrics });
   const preserveFrames: readonly Id3v2Frame[] =
     existingTag === undefined
       ? []
-      : existingTag.frames.filter(
-          (frame) => !known.has(frame.id) && frame.id !== "COMM" && !overridden.has(frame.id),
-        );
+      : existingTag.frames
+          .filter(
+            (frame) => !known.has(frame.id) && frame.id !== "COMM" && !overridden.has(frame.id),
+          )
+          // The chunk may move within the file, so byte offsets would go stale.
+          .map(clearChapByteOffsets);
 
   const extraFrames = synthesizeExtraFrames({
     pictures,

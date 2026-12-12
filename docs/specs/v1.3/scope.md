@@ -44,7 +44,7 @@ MP4 は Nero と QuickTime の両方を書きます。QuickTime 形式の書き�
 | WMA / APE の chapter | ATL.NET にも実装がなく、広く使われる格納方法が見当たらない。対応状況は「不可」のまま |
 | FLAC の `CUESHEET` block | CD の index 用で title を持てない。Vorbis Comment の `CHAPTERxxx` のみ扱う |
 | Matroska (MKA) | コンテナー自体が未対応 |
-| chapter の階層編集 | ID3v2 の `CTOC` による階層は読み取りと保持のみ。GUI は平坦な一覧として扱う |
+| chapter の階層編集 | ID3v2 の入れ子の `CTOC` は平坦な一覧として読む。chapter を変えない保存ではそのまま保持し、chapter を書き換えると平坦な `CTOC` になる。GUI は平坦な一覧として扱う |
 | 再生しながらの時刻合わせ | GUI は再生機能を持たない。時刻は手入力かテキストの取り込みで与える |
 | 外部 chapter 形式の変換 | ffmetadata、cue sheet、Podlove Simple Chapters などは扱わない。時刻付きテキストと JSON のみ |
 
@@ -66,4 +66,4 @@ MP4 は Nero と QuickTime の両方を書きます。QuickTime 形式の書き�
 | QuickTime 形式の書き方 | ATL.NET を踏襲する。sample は最初の `mdat` の先頭に挿入し、先頭 chapter が 0 秒以外でもそのまま書く | [書き込み](architecture/mp4-write.md) |
 | MP4 で読む形式の優先順位 | QuickTime を優先し、Nero のほうが件数が多いときだけ Nero | [読み取り](architecture/mp4-read.md) |
 | Vorbis Comment の番号 | 書き込みは `001` 始まりで振り直す。読み取りは 000 始まりも受け付ける | [Vorbis Comment chapter](architecture/vorbis-comment.md) |
-| 階層つき chapter | 平坦化して扱う。非 ID3v2 へは葉の chapter だけを書き、GUI は平坦な一覧で表示して、適用すると階層が失われる旨を示す | [chapter モデル](architecture/chapter-model.md)、[Chapters ダイアログ](features/gui-chapters-dialog.md) |
+| 階層つき chapter | 平坦化して扱う。どのフォーマットへも葉の chapter だけを書き、GUI は平坦な一覧で表示して、適用すると階層が失われる旨を示す | [chapter モデル](architecture/chapter-model.md)、[Chapters ダイアログ](features/gui-chapters-dialog.md) |

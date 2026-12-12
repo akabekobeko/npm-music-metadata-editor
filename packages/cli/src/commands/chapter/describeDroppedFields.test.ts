@@ -84,7 +84,17 @@ it("reports the flattened hierarchy and counts fields on the leaves only", () =>
       support: getChapterSupport("mp3"),
       formatName: "MP3",
     }),
-  ).toEqual([]);
+  ).toEqual(["MP3 cannot store nested chapters; 1 parent chapter dropped"]);
+});
+
+it("reports chapters past the count limit of ID3v2", () => {
+  const support = getChapterSupport("mp3");
+  expect(describeDroppedFields({ chapters: sequence(255), support, formatName: "MP3" })).toEqual(
+    [],
+  );
+  expect(describeDroppedFields({ chapters: sequence(300), support, formatName: "MP3" })).toEqual([
+    "MP3 stores at most 255 chapters; 45 not written",
+  ]);
 });
 
 it("reports chapters past the format's count limit", () => {
@@ -95,6 +105,17 @@ it("reports chapters past the format's count limit", () => {
   expect(describeDroppedFields({ chapters: sequence(1001), support, formatName: "FLAC" })).toEqual([
     "FLAC stores at most 999 chapters; 2 not written",
   ]);
+});
+
+it("counts only the chapters missing from the saved file when its count is known", () => {
+  const support = getChapterSupport("mp3");
+  const chapters = sequence(300);
+  expect(describeDroppedFields({ chapters, support, formatName: "MP3", storedCount: 300 })).toEqual(
+    [],
+  );
+  expect(describeDroppedFields({ chapters, support, formatName: "MP3", storedCount: 255 })).toEqual(
+    ["MP3 stores at most 255 chapters; 45 not written"],
+  );
 });
 
 it("reports chapters past the limit of the Nero copy of MP4", () => {

@@ -20,10 +20,10 @@ it("matches the snapshot of supported formats", () => {
     [
       {
         "chapterCappedCopy": undefined,
-        "chapterFields": "endMs,title,url,picture,subChapters",
+        "chapterFields": "endMs,title,url,picture",
         "firstChapterStartsAtZero": false,
         "format": "mp3",
-        "maxChapters": undefined,
+        "maxChapters": 255,
         "supportsChapters": true,
         "supportsLyrics": true,
         "supportsPictureKind": true,
@@ -98,10 +98,10 @@ it("matches the snapshot of supported formats", () => {
       },
       {
         "chapterCappedCopy": undefined,
-        "chapterFields": "endMs,title,url,picture,subChapters",
+        "chapterFields": "endMs,title,url,picture",
         "firstChapterStartsAtZero": false,
         "format": "wav",
-        "maxChapters": undefined,
+        "maxChapters": 255,
         "supportsChapters": true,
         "supportsLyrics": true,
         "supportsPictureKind": true,
@@ -110,10 +110,10 @@ it("matches the snapshot of supported formats", () => {
       },
       {
         "chapterCappedCopy": undefined,
-        "chapterFields": "endMs,title,url,picture,subChapters",
+        "chapterFields": "endMs,title,url,picture",
         "firstChapterStartsAtZero": false,
         "format": "aiff",
-        "maxChapters": undefined,
+        "maxChapters": 255,
         "supportsChapters": true,
         "supportsLyrics": true,
         "supportsPictureKind": true,

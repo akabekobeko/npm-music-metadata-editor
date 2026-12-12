@@ -156,12 +156,14 @@ await saveTrack({ ...track, chapters }, { source: "./book.m4b" });
 
 | フォーマット | 保存先 | 書き込みで残るフィールド | 件数の上限 |
 | --- | --- | --- | --- |
-| MP3 / WAV / AIFF | ID3v2 の `CHAP` / `CTOC` | `endMs`、`title`、`url`、`picture` (`subChapters` の階層は平坦化され、親と子が並べて書かれます) | 255 (子を含む。超えるとエラー) |
+| MP3 / WAV / AIFF | ID3v2 の `CHAP` / `CTOC` | `endMs`、`title`、`url`、`picture` | 255 |
 | MP4 / M4A / M4B | Nero の `chpl` と QuickTime の chapter track (両方を書く) | `endMs`、`title` | なし (Nero 側は 255) |
 | FLAC / Ogg Vorbis / Opus | Vorbis Comment の `CHAPTERxxx` | `title`、`url` | 999 |
 | WMA / APE | — | — | — |
 
-- `getChapterSupport(format)` は同じ情報 (`supported` / `fields` / `maxCount` / `cappedCopy`) を返すので、書き込みで落ちるフィールドを事前に判定できます。フォーマットが持てないフィールドは、エラーなしで落とします。
+- `getChapterSupport(format)` は同じ情報 (`supported` / `fields` / `maxCount` / `cappedCopy`) を返すので、書き込みで落ちるフィールドを事前に判定できます。フォーマットが持てないフィールドと上限を超えたチャプターは、エラーなしで落とします。
+- `subChapters` の階層はどのフォーマットにも保存されず、葉のチャプターだけを書きます。読み取りの結果は常に平坦な一覧で、入れ子の `CTOC` を持つ ID3v2 でも同じです。
+- ファイルから読めるチャプターと同じものは書き直しません。読み込んだ `Track` をほかの編集のあとで保存しても、他のツールが書いた内容 (入れ子の `CTOC`、MP4 のチャプター画像、表記の揺れた Vorbis Comment のエントリー) はそのまま残ります。
 - MP4 のチャプター画像は読みません。画像を持つファイルには警告 `MP4_CHAPTER_PICTURES_WARNING_CODE` (`"mp4-chapter-pictures"`) が付きます。チャプターを書き換えると画像が失われるため、`overwriteChapterPictures: true` を渡さない限り `chapter-pictures-present` を投げます。
 - `parseChapterTimecode` / `formatChapterTimecode` は、ミリ秒と `HH:MM:SS.mmm` の文字列を相互に変換します。Vorbis Comment と CLI の時刻付きテキストが使う書式です。
 

@@ -164,9 +164,9 @@ export type ChapterInfo = {
   /** Optional picture associated with the chapter. */
   picture?: PictureInfo;
   /**
-   * Nested chapters projected from an ID3v2 `CTOC` table-of-contents frame.
-   * Present only when the source described a hierarchy (otherwise the file's
-   * chapters appear as a flat list at the top level).
+   * Nested chapters. Accepted on write, where every format stores only the
+   * leaf chapters of the tree. Never set on read: a nested ID3v2 `CTOC` is
+   * read as a flat list of its chapters.
    */
   subChapters?: readonly ChapterInfo[];
 };

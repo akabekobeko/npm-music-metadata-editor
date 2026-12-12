@@ -8,6 +8,7 @@ import { CommanderError } from "commander";
 import { createCliError } from "../../errors/cliError.js";
 import { ExitCode } from "../../errors/exitCodes.js";
 import { describeDroppedFields } from "./describeDroppedFields.js";
+import { leafChapters } from "./leafChapters.js";
 import { parseChaptersJson } from "./parseChaptersJson.js";
 import { parseChaptersText } from "./parseChaptersText.js";
 import { readChapterSource } from "./readChapterSource.js";
@@ -89,7 +90,8 @@ const fillChapters = (
  * - A format that cannot carry chapters is an error, decided by core's
  *   `getChapterSupport`; the file is left untouched.
  * - Fields the format cannot keep are named in a note on stderr; the write
- *   goes ahead.
+ *   goes ahead. The note about chapters past the count limit is based on
+ *   the file as saved.
  * - Chapter pictures already in the file block the write unless
  *   `overwritePictures` is set (see {@link saveChapters}).
  *
@@ -111,13 +113,20 @@ export const setChapter = async (args: Args): Promise<ChapterCommandResult> => {
   }
 
   const chapters = fillChapters(input, track.durationMs);
-  const notes = describeDroppedFields({ chapters, support, formatName });
   const written = await saveChapters({
     file: args.file,
     track,
     chapters,
     overwritePictures: args.overwritePictures,
   });
+
+  // A list past the count limit is cut only when core rewrites the chapters;
+  // one equal to the list already in the file is kept whole. The count note
+  // therefore goes by the file as saved.
+  const overLimit =
+    support.maxCount !== undefined && leafChapters(chapters).length > support.maxCount;
+  const storedCount = overLimit ? (await loadTrack(args.file)).chapters.length : undefined;
+  const notes = describeDroppedFields({ chapters, support, formatName, storedCount });
 
   const lines = [...notes.map((note) => `[mme] note: ${note}`), ...written];
   return { stdout: "", stderr: `${lines.join("\n")}\n` };

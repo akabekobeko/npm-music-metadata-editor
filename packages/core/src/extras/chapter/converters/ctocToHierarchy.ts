@@ -110,8 +110,8 @@ type HierarchyArgs = {
  * Cycles are broken by tracking the elements already visited along the
  * current branch — a re-entry returns `undefined` and is skipped.
  *
- * @returns Top-level chapters with `subChapters` set on entries that referenced
- *   nested CTOC tables.
+ * @returns The chapters as a flat list in table-of-contents order: a nested
+ *   CTOC contributes its chapters in place, and `subChapters` is never set.
  */
 export const buildChapterHierarchy = ({
   chapters,

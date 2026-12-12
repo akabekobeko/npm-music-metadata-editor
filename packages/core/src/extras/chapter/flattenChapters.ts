@@ -3,7 +3,7 @@ import type { ChapterInfo } from "../../types.js";
 /**
  * Flatten a chapter tree into its leaf chapters (depth-first, in declaration order).
  *
- * Formats without a hierarchy (everything except ID3v2) write this list. A
+ * No format writes a hierarchy, so every writer stores this list. A
  * parent chapter is a heading that spans its children, so emitting it next to
  * them would produce overlapping time ranges; only chapters without
  * `subChapters` (or with an empty list) are kept.
