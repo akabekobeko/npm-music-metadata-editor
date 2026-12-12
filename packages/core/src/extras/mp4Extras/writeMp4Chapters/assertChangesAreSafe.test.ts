@@ -20,10 +20,8 @@ const { bytes, offsets } = buildMp4({
   ],
   tracks: [{ id: 1, handler: "soun", entry: "mp4a", chunks: ["a", "b"] }],
 });
-const remaining = collectTracks(
-  bytes,
-  parseAtomTree(bytes).find((entry) => entry.type === "moov") as Atom,
-);
+const tree = parseAtomTree(bytes);
+const remaining = collectTracks(bytes, tree.find((entry) => entry.type === "moov") as Atom);
 const A = offsets.a as number;
 const GAP = offsets.gap as number;
 
@@ -34,6 +32,8 @@ const check =
     assertChangesAreSafe({
       source: bytes,
       remaining,
+      tree,
+      removed: [],
       changes: changes.map(([offset, oldLength]) => ({ offset, oldLength })),
     });
 
@@ -92,7 +92,13 @@ it("takes a chunk of unknown size to reach to the end of the file", () => {
     },
   }));
   const run = (offset: number, oldLength: number) => (): void =>
-    assertChangesAreSafe({ source: bytes, remaining: sizeless, changes: [{ offset, oldLength }] });
+    assertChangesAreSafe({
+      source: bytes,
+      remaining: sizeless,
+      tree,
+      removed: [],
+      changes: [{ offset, oldLength }],
+    });
   // Nothing at or behind the first byte of the first chunk may go.
   expect(run(A, 1)).toThrow(OVERLAPS_TRACK);
   expect(run(A - 2, 3)).toThrow(OVERLAPS_TRACK);
@@ -125,7 +131,113 @@ it("ignores a chunk known to hold nothing", () => {
     assertChangesAreSafe({
       source: patched,
       remaining: empty,
+      tree,
+      removed: [],
       changes: [{ offset: A, oldLength: 20 }],
+    }),
+  ).not.toThrow();
+});
+
+const error = (message: string) =>
+  expect.objectContaining({
+    name: "MmeError",
+    code: "unsupported-feature",
+    message: expect.stringContaining(message),
+  });
+const SECOND_TABLE = error("more than one chunk offset table");
+const MISPLACED = error("lies outside the sample table of a track");
+const NO_TABLE = error("has samples but no chunk offset table");
+
+/** The chunk offset table of the audio track. */
+const stco = (remaining[0]?.stbl?.children ?? []).find((child) => child.type === "stco") as Atom;
+
+/** A table that is not the one of the audio track, as found somewhere in the file. */
+const stray: Atom = {
+  ...stco,
+  offset: stco.offset + 1000,
+  payloadOffset: stco.payloadOffset + 1000,
+};
+
+/** Run the check on a changed file for a change that the audio chunks have nothing against. */
+const checkWith =
+  (args: { tree?: readonly Atom[]; remaining?: typeof remaining; removed?: typeof remaining }) =>
+  (): void =>
+    assertChangesAreSafe({
+      source: bytes,
+      tree,
+      remaining,
+      removed: [],
+      ...args,
+      changes: [{ offset: GAP, oldLength: 10 }],
+    });
+
+it("rejects a track with a co64 next to its stco, whose offsets are not checked", () => {
+  // The writer shifts both tables; only the first one is checked for overlap.
+  const twoTables = remaining.map((track) => ({
+    ...track,
+    stbl: {
+      ...(track.stbl as Atom),
+      children: [...(track.stbl?.children ?? []), { ...stray, type: "co64" }],
+    },
+  }));
+  expect(checkWith({ remaining: twoTables })).toThrow(SECOND_TABLE);
+});
+
+it("rejects a chunk offset table anywhere but in the stbl of a track", () => {
+  // In the same `trak` (a second `mdia` / `minf` / `stbl`), in `moov` next to
+  // the tracks, under `udta`, in a second `moov` or at the top level: the
+  // real offsets of a track could be there, where the overlap check does not look.
+  const inside = (type: string): Atom => ({ ...stray, type, children: [stray] });
+  expect(checkWith({ tree: [...tree, stray] })).toThrow(MISPLACED);
+  expect(checkWith({ tree: [...tree, { ...stray, type: "co64" }] })).toThrow(MISPLACED);
+  expect(checkWith({ tree: [...tree, inside("stbl")] })).toThrow(MISPLACED);
+  expect(checkWith({ tree: [...tree, inside("moov")] })).toThrow(MISPLACED);
+  expect(checkWith({ tree: [...tree, inside("udta")] })).toThrow(MISPLACED);
+  expect(checkWith({ tree: [...tree, inside("trak")] })).toThrow(MISPLACED);
+});
+
+it("rejects a track that has samples but no chunk offset table in its stbl", () => {
+  const without = remaining.map((track) => ({
+    ...track,
+    stbl: {
+      ...(track.stbl as Atom),
+      children: (track.stbl?.children ?? []).filter((child) => child.type !== "stco"),
+    },
+  }));
+  // Whether or not the table turns up elsewhere in the file.
+  expect(checkWith({ remaining: without, tree: [] })).toThrow(NO_TABLE);
+  expect(checkWith({ remaining: without })).toThrow(NO_TABLE);
+});
+
+it("accepts the table in the stbl of a track that is removed, and no other table of it", () => {
+  const stbl: Atom = { ...stray, type: "stbl", children: [stray] };
+  const trak: Atom = { ...stray, type: "trak", children: [stbl] };
+  const chapterTrack = { trak, stbl, chapterTrackIds: [] };
+  expect(checkWith({ tree: [...tree, trak] })).toThrow(MISPLACED);
+  expect(checkWith({ tree: [...tree, trak], removed: [chapterTrack] })).not.toThrow();
+
+  // A second `mdia` or a nested `trak` inside the removed track: its table
+  // would go with the track while a player may take its data for audio.
+  const extra: Atom = { ...stray, offset: stray.offset + 500 };
+  const nested: Atom = { ...trak, children: [stbl, { ...extra, type: "mdia", children: [extra] }] };
+  expect(
+    checkWith({ tree: [...tree, nested], removed: [{ ...chapterTrack, trak: nested }] }),
+  ).toThrow(MISPLACED);
+});
+
+it("accepts a track without a sample table", () => {
+  const bare = remaining.map(({ stbl: _stbl, ...track }) => track);
+  expect(checkWith({ remaining: bare, tree: [] })).not.toThrow();
+});
+
+it("does not look at the tables when nothing changes", () => {
+  expect(() =>
+    assertChangesAreSafe({
+      source: bytes,
+      tree: [...tree, stray],
+      remaining,
+      removed: [],
+      changes: [],
     }),
   ).not.toThrow();
 });
