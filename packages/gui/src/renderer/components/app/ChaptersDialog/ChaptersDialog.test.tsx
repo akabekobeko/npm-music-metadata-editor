@@ -164,6 +164,33 @@ it("applies an untouched list as the chapters it was opened with", () => {
   expect(onApply).toHaveBeenCalledWith(chapters, false);
 });
 
+it("applies an untouched list that the file stores out of start order as it is", () => {
+  const unordered: readonly ChapterInfo[] = [
+    { id: "b", startMs: 15_000, endMs: 30_000, title: "Second" },
+    { id: "a", startMs: 0, endMs: 15_000, title: "First" },
+  ];
+  renderDialog({ initialChapters: unordered });
+  expect(titles()).toEqual(["First", "Second"]);
+
+  fireEvent.click(applyButton());
+  expect(onApply.mock.calls[0]?.[0]).toBe(unordered);
+});
+
+it("rebuilds a list stored out of start order once a row is edited", () => {
+  const unordered: readonly ChapterInfo[] = [
+    { id: "b", startMs: 15_000, endMs: 30_000, title: "Second" },
+    { id: "a", startMs: 0, endMs: 15_000, title: "First" },
+  ];
+  renderDialog({ initialChapters: unordered });
+  fireEvent.change(titleInputs()[0] as HTMLInputElement, { target: { value: "Opening" } });
+  fireEvent.click(applyButton());
+
+  expect(onApply.mock.calls[0]?.[0]).toEqual([
+    { id: "a", startMs: 0, endMs: 15_000, title: "Opening" },
+    { id: "b", startMs: 15_000, endMs: 30_000, title: "Second" },
+  ]);
+});
+
 it("stops Apply and highlights the rows that share a start", () => {
   renderDialog();
   commitStart(2, "0:15");

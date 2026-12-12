@@ -91,6 +91,26 @@ const sortRows = (rows: readonly ChapterDraftRow[]): readonly ChapterDraftRow[] 
   );
 
 /**
+ * Whether two drafts hold the same rows with the same text, in the same order.
+ *
+ * @param a - One draft.
+ * @param b - The other draft.
+ * @returns `true` when nothing differs.
+ */
+const isSameDraft = (a: readonly ChapterDraftRow[], b: readonly ChapterDraftRow[]): boolean =>
+  a.length === b.length &&
+  a.every((row, index) => {
+    const other = b[index];
+    return (
+      other !== undefined &&
+      row.key === other.key &&
+      row.start === other.start &&
+      row.title === other.title &&
+      row.url === other.url
+    );
+  });
+
+/**
  * Return `errors` without the entry for `key`.
  *
  * @param errors - Current row errors.
@@ -118,7 +138,8 @@ const withoutError = (
  * reformatted as `HH:MM:SS.mmm` and the rows are sorted again, an unreadable
  * one marks the row. Apply validates every row, shows the errors and stops,
  * or builds the chapters with {@link buildChaptersFromDraft} and hands them
- * to the host. Editing a row clears its error.
+ * to the host. Editing a row clears its error. A flat list applied without a
+ * change is handed back exactly as it was loaded.
  *
  * @param args - Component props passed straight through.
  * @returns The view-model the component renders against.
@@ -132,9 +153,11 @@ export const useChaptersDialog = ({
   initialOverwritePictures,
   onApply,
 }: Args): ChaptersDialogState => {
-  const [rows, setRows] = useState<readonly ChapterDraftRow[]>(() =>
+  const [initialRows] = useState<readonly ChapterDraftRow[]>(() =>
     chaptersToDraft(initialChapters),
   );
+  const [rows, setRows] = useState(initialRows);
+  const hasHierarchy = useMemo(() => hasChapterHierarchy(initialChapters), [initialChapters]);
   const [rowErrors, setRowErrors] = useState<ReadonlyMap<string, ChapterRowError>>(new Map());
   const [tooMany, setTooMany] = useState(false);
   const [overwritePictures, setOverwritePictures] = useState(initialOverwritePictures);
@@ -218,15 +241,23 @@ export const useChaptersDialog = ({
       return;
     }
 
-    const chapters = buildChaptersFromDraft({
-      rows,
-      origin: initialChapters,
-      ...(durationMs === undefined ? {} : { durationMs }),
-    });
+    // An untouched flat list is applied as it was loaded. Rebuilding it would
+    // sort chapters that the file stores out of start order and mark the row
+    // dirty with nothing edited. A hierarchy is always replaced by the list.
+    const chapters =
+      !hasHierarchy && isSameDraft(rows, initialRows)
+        ? initialChapters
+        : buildChaptersFromDraft({
+            rows,
+            origin: initialChapters,
+            ...(durationMs === undefined ? {} : { durationMs }),
+          });
     onApply(chapters, hasChapterPictures && overwritePictures);
   }, [
     applyDisabled,
     rows,
+    initialRows,
+    hasHierarchy,
     durationMs,
     initialChapters,
     onApply,
@@ -234,7 +265,6 @@ export const useChaptersDialog = ({
     overwritePictures,
   ]);
 
-  const hasHierarchy = useMemo(() => hasChapterHierarchy(initialChapters), [initialChapters]);
   const notes = useMemo(
     () => describeChapterNotes({ rows, support, hasHierarchy }),
     [rows, support, hasHierarchy],
