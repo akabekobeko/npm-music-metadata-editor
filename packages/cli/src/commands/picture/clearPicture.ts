@@ -107,6 +107,6 @@ export const clearPicture = async (args: Args): Promise<ClearPictureResult> => {
     kind: args.kind,
     index: args.index,
   });
-  await saveModifiedTrack(args.file, { ...track, pictures: nextPictures });
+  await saveModifiedTrack({ path: args.file, track: { ...track, pictures: nextPictures } });
   return { stdout: "", stderr: `[mme] wrote: ${args.file}\n` };
 };

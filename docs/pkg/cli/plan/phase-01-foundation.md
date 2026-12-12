@@ -90,7 +90,7 @@ packages/cli/
   - `0` 成功
   - `1` 一般失敗 (未分類エラー)
   - `2` 引数不正 (commander が投げる `CommanderError`)
-  - `3` フォーマット未対応 (`MmeError.code === "unsupported-format"`)
+  - `3` フォーマット未対応 (`MmeError.code === "unsupported-format"`)。v1.3 以降は、フォーマットがコマンドの書き込む内容を持てない場合 (WMA / APE への `mme chapter set`) も含む
   - `4` ファイル I/O 失敗 (`MmeError.code === "io-error"` 想定。core 側にコードが無い場合は Phase 1 内で core にコード追加するか、CLI 側で `Error.code === "ENOENT"` 等を識別)
   - `5` 不正なタグ (`MmeError.code === "invalid-tag"`)
   - その他の `MmeError.code` は将来追加に備えて `1` にフォールバック

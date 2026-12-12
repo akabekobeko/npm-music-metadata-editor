@@ -1,84 +1,131 @@
 import type { ChapterInfo } from "@akabeko/music-metadata-editor";
 import { CommanderError } from "commander";
+import type { ChapterInput } from "./types.js";
 
 /**
- * Throw a commander usage error so the bin layer maps it to exit code `2`.
+ * Build a commander usage error so the bin layer maps it to exit code `2`.
  *
  * @param message - User-facing error message.
- * @returns Never; always throws.
+ * @returns The error to throw.
  */
-const usageError = (message: string): never => {
-  throw new CommanderError(2, "mme.usageError", message);
+const usageError = (message: string): CommanderError =>
+  new CommanderError(2, "mme.usageError", message);
+
+/**
+ * Report whether a value is a finite number.
+ *
+ * @param value - Candidate value from untyped input.
+ * @returns `true` for a finite number.
+ */
+const isFiniteNumber = (value: unknown): value is number =>
+  typeof value === "number" && Number.isFinite(value);
+
+/** Arguments for {@link checkChapter}. */
+type CheckArgs = {
+  /** The chapter to check. Parsed JSON, so fields may have any type. */
+  readonly chapter: ChapterInput;
+  /** Path label (`chapters[N]`) for error messages. */
+  readonly where: string;
+  /** When `true`, `id` and `endMs` must be present (nested chapters). */
+  readonly complete: boolean;
+  /** Ids seen so far across the whole tree; updated in place. */
+  readonly seenIds: Set<string>;
 };
 
 /**
- * Validate that a `ChapterInfo` value satisfies the per-chapter invariants:
- * presence of `id`, finite `startMs` / `endMs`, positive duration.
+ * Validate one chapter and, recursively, its `subChapters`.
  *
- * Per-element checks live here so {@link validateChapters} can focus on the
- * cross-element relationships (ordering and uniqueness).
- *
- * @param chapter - A single chapter.
- * @param where - Index label (`chapters[N]`) for error messages.
+ * Nested chapters are written as given, without normalization, so they must
+ * carry `id` and `endMs`.
  */
-const checkChapter = (chapter: ChapterInfo, where: string): void => {
-  if (typeof chapter.id !== "string" || chapter.id === "") {
-    usageError(`${where}: "id" must be a non-empty string`);
+const checkChapter = ({ chapter, where, complete, seenIds }: CheckArgs): void => {
+  const { id, startMs, endMs, title, url, subChapters } = chapter as Record<string, unknown>;
+
+  if (!isFiniteNumber(startMs) || startMs < 0) {
+    throw usageError(`${where}: "startMs" must be a finite number >= 0`);
   }
 
-  if (typeof chapter.startMs !== "number" || !Number.isFinite(chapter.startMs)) {
-    usageError(`${where}: "startMs" must be a finite number`);
+  if (id !== undefined || complete) {
+    if (typeof id !== "string" || id === "") {
+      throw usageError(`${where}: "id" must be a non-empty string`);
+    }
+
+    if (seenIds.has(id)) {
+      throw usageError(`${where}: duplicate "id" value "${id}"`);
+    }
+
+    seenIds.add(id);
   }
 
-  if (typeof chapter.endMs !== "number" || !Number.isFinite(chapter.endMs)) {
-    usageError(`${where}: "endMs" must be a finite number`);
+  if (endMs !== undefined || complete) {
+    if (!isFiniteNumber(endMs)) {
+      throw usageError(`${where}: "endMs" must be a finite number`);
+    }
+
+    if (endMs <= startMs) {
+      throw usageError(`${where}: "endMs" (${endMs}) must be greater than "startMs" (${startMs})`);
+    }
   }
 
-  if (chapter.endMs <= chapter.startMs) {
-    usageError(
-      `${where}: "endMs" (${chapter.endMs}) must be greater than "startMs" (${chapter.startMs})`,
-    );
+  if (title !== undefined && typeof title !== "string") {
+    throw usageError(`${where}: "title" must be a string`);
   }
+
+  if (url !== undefined && typeof url !== "string") {
+    throw usageError(`${where}: "url" must be a string`);
+  }
+
+  if (subChapters === undefined) {
+    return;
+  }
+
+  if (!Array.isArray(subChapters)) {
+    throw usageError(`${where}: "subChapters" must be an array`);
+  }
+
+  subChapters.forEach((sub: unknown, i) => {
+    const subWhere = `${where}.subChapters[${i}]`;
+    if (sub === null || typeof sub !== "object" || Array.isArray(sub)) {
+      throw usageError(`${subWhere} must be a JSON object`);
+    }
+
+    checkChapter({ chapter: sub as ChapterInfo, where: subWhere, complete: true, seenIds });
+  });
 };
 
 /**
- * Validate a chapter list against the cross-chapter invariants.
+ * Validate a chapter list parsed from `--json` or `--text`.
  *
  * Rules enforced:
  *
- * - Per-chapter shape: non-empty `id`, finite `startMs` / `endMs`,
- *   `endMs > startMs`.
- * - Strict monotonic increase of `startMs` (later chapter's start is
- *   strictly greater than the previous one's). Equality is rejected because
- *   ID3v2 readers / writers cannot disambiguate same-anchor chapters.
- * - Globally unique `id` values.
+ * - `startMs` is a finite number, zero or positive.
+ * - `id`, when given, is a non-empty string, unique among the given ids
+ *   (nested chapters included).
+ * - `endMs`, when given, is finite and greater than `startMs`.
+ * - `title` / `url`, when given, are strings.
+ * - No two top-level chapters share a `startMs`. Order is free: the list is
+ *   sorted by `startMs` before it is written.
+ * - Nested `subChapters` are written as given, so each needs `id` and
+ *   `endMs`.
  *
  * Empty arrays are accepted — they are a valid representation of "no
- * chapters" and `setChapter` uses them to wipe the list. Errors throw a
- * {@link CommanderError} (`exitCode = 2`) so the CLI surfaces a usage
- * failure rather than a generic crash.
+ * chapters". Errors throw a {@link CommanderError} (`exitCode = 2`) so the
+ * CLI surfaces a usage failure rather than a generic crash.
  *
- * @param chapters - Chapters to validate (typically parsed from `--json`).
+ * @param chapters - Chapters to validate.
  * @throws {@link CommanderError} on the first violation.
  */
-export const validateChapters = (chapters: readonly ChapterInfo[]): void => {
+export const validateChapters = (chapters: readonly ChapterInput[]): void => {
   const seenIds = new Set<string>();
-  let prevStart = Number.NEGATIVE_INFINITY;
+  const seenStarts = new Set<number>();
 
   chapters.forEach((chapter, i) => {
     const where = `chapters[${i}]`;
-    checkChapter(chapter, where);
-    if (chapter.startMs <= prevStart) {
-      usageError(
-        `${where}: "startMs" (${chapter.startMs}) must be greater than the previous chapter's "startMs" (${prevStart})`,
-      );
+    checkChapter({ chapter, where, complete: false, seenIds });
+    if (seenStarts.has(chapter.startMs)) {
+      throw usageError(`${where}: duplicate "startMs" value ${chapter.startMs}`);
     }
 
-    if (seenIds.has(chapter.id)) {
-      usageError(`${where}: duplicate "id" value "${chapter.id}"`);
-    }
-
-    seenIds.add(chapter.id);
-    prevStart = chapter.startMs;
+    seenStarts.add(chapter.startMs);
   });
 };

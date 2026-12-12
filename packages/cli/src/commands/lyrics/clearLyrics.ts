@@ -27,6 +27,6 @@ export type ClearLyricsResult = {
  */
 export const clearLyrics = async (args: Args): Promise<ClearLyricsResult> => {
   const track = await loadTrack(args.file);
-  await saveModifiedTrack(args.file, { ...track, lyrics: {} });
+  await saveModifiedTrack({ path: args.file, track: { ...track, lyrics: {} } });
   return { stdout: "", stderr: `[mme] wrote: ${args.file}\n` };
 };

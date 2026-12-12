@@ -94,13 +94,15 @@ export type ChapterSupport = {
   readonly fields: ReadonlyArray<"endMs" | "title" | "url" | "picture" | "subChapters">;
   /** Maximum number of chapters, when the format has one. */
   readonly maxCount?: number;
+  /** A copy of the chapter list that holds fewer chapters than the format as a whole. */
+  readonly cappedCopy?: { readonly name: string; readonly maxCount: number };
 };
 
 export const getChapterSupport = (format: AudioFormat): ChapterSupport => { ... };
 ```
 
 - `wma` / `ape` は `supported: false`
-- MP4 は 2 形式を書くため、`fields` は「どちらかの形式で残るもの」(`endMs` / `title`)、`maxCount` は設けない。Nero 側だけ 255 件で打ち切られる
+- MP4 は 2 形式を書くため、`fields` は「どちらかの形式で残るもの」(`endMs` / `title`)、`maxCount` は設けない。Nero 側だけ 255 件で打ち切られることは `cappedCopy` (`{ name: "Nero list", maxCount: 255 }`) で伝える
 - CLI はエラーと案内の判定に、GUI は対応マトリックスと入力欄の無効化に使う
 
 ## ファイル配置
@@ -114,4 +116,4 @@ packages/core/src/extras/chapter/
   constants.ts              上限値
 ```
 
-公開は `src/mme.ts` に `normalizeChapters` / `getChapterSupport` と型 `ChapterDraft` / `ChapterSupport` を加えます。
+公開は `src/mme.ts` に `normalizeChapters` / `getChapterSupport` と型 `ChapterDraft` / `ChapterSupport` を加えます。CLI の時刻付きテキストが同じ解釈を使えるよう、`parseChapterTimecode` / `formatChapterTimecode` ([Vorbis Comment chapter](vorbis-comment.md)) も公開します。
