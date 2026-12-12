@@ -167,21 +167,21 @@ export const useDialogState = ({ rows, editDispatch, support, notify }: Args): D
 
   const applyChapters = useCallback(
     (chapters: readonly ChapterInfo[], overwriteChapterPictures: boolean): void => {
-      setActive((current) => {
-        if (current?.kind !== "chapters") {
-          return current;
-        }
+      if (active?.kind !== "chapters") {
+        return;
+      }
 
-        editDispatch({
-          type: "commitChapters",
-          filePath: current.filePath,
-          chapters,
-          overwriteChapterPictures,
-        });
-        return null;
+      // Dispatch outside a state updater: React may run an updater twice
+      // (StrictMode), and every commit adds an undo-history entry.
+      editDispatch({
+        type: "commitChapters",
+        filePath: active.filePath,
+        chapters,
+        overwriteChapterPictures,
       });
+      setActive(null);
     },
-    [editDispatch],
+    [active, editDispatch],
   );
 
   const activeRow =
