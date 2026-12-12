@@ -152,11 +152,11 @@ const chapters = normalizeChapters({
 await saveTrack({ ...track, chapters }, { source: "./book.m4b" });
 ```
 
-`chapters` を省略するとファイルのチャプターを保持し、配列を渡すと差し替え、`[]` を渡すと削除します。
+`saveTrack` は常に `track.chapters` を書きます (`Track` の必須フィールドです)。配列はファイルのチャプターを差し替え、`[]` は削除します。ファイルのチャプターに触れずに保存するには、`writeMetadata` を使い `WriteOptions.chapters` を省略します。
 
 | フォーマット | 保存先 | 書き込みで残るフィールド | 件数の上限 |
 | --- | --- | --- | --- |
-| MP3 / WAV / AIFF | ID3v2 の `CHAP` / `CTOC` | `endMs`、`title`、`url`、`picture`、`subChapters` | なし |
+| MP3 / WAV / AIFF | ID3v2 の `CHAP` / `CTOC` | `endMs`、`title`、`url`、`picture` (`subChapters` の階層は平坦化され、親と子が並べて書かれます) | 255 (子を含む。超えるとエラー) |
 | MP4 / M4A / M4B | Nero の `chpl` と QuickTime の chapter track (両方を書く) | `endMs`、`title` | なし (Nero 側は 255) |
 | FLAC / Ogg Vorbis / Opus | Vorbis Comment の `CHAPTERxxx` | `title`、`url` | 999 |
 | WMA / APE | — | — | — |

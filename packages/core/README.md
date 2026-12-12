@@ -152,11 +152,11 @@ const chapters = normalizeChapters({
 await saveTrack({ ...track, chapters }, { source: "./book.m4b" });
 ```
 
-Omitting `chapters` keeps the chapters in the file, an array replaces them and `[]` removes them.
+`saveTrack` always writes `track.chapters` (the field is required on a `Track`): an array replaces the chapters in the file and `[]` removes them. To leave the chapters in a file untouched, use `writeMetadata` and omit `WriteOptions.chapters`.
 
 | Format | Stored as | Kept on write | Count limit |
 | --- | --- | --- | --- |
-| MP3 / WAV / AIFF | ID3v2 `CHAP` / `CTOC` | `endMs`, `title`, `url`, `picture`, `subChapters` | none |
+| MP3 / WAV / AIFF | ID3v2 `CHAP` / `CTOC` | `endMs`, `title`, `url`, `picture` (a `subChapters` hierarchy is flattened: parents and children are written side by side) | 255, sub-chapters included (more is an error) |
 | MP4 / M4A / M4B | Nero `chpl` and a QuickTime chapter track (both are written) | `endMs`, `title` | none (255 in the Nero list) |
 | FLAC / Ogg Vorbis / Opus | Vorbis Comment `CHAPTERxxx` | `title`, `url` | 999 |
 | WMA / APE | — | — | — |

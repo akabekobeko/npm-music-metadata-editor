@@ -91,9 +91,9 @@ This document maps each tag format to the common `TagData` shape exposed by `loa
 | `title` | `TIT2` sub-frame | title (up to 255 bytes) | text sample | `CHAPTER<nnn>NAME` |
 | `url` | `WXXX` sub-frame | — | — | `CHAPTER<nnn>URL` |
 | `picture` | `APIC` sub-frame | — | — (pictures already in the file are protected, see below) | — |
-| `subChapters` | `CTOC` | — (flattened) | — (flattened) | — (flattened) |
+| `subChapters` | read from nested `CTOC`; flattened on write (see below) | — (flattened) | — (flattened) | — (flattened) |
 | `id` | Element ID (kept) | generated (`chp1`, `chp2`, ...) | generated (`chp1`, `chp2`, ...) | the number in the key (`CHAPTER001` → `"001"`) |
-| Count limit | none | 255 | none (10,000 on read) | 999 |
+| Count limit | 255, sub-chapters included (more is an error) | 255 | none (10,000 on read) | 999 |
 
 ### Notes on chapters
 
@@ -101,6 +101,7 @@ This document maps each tag format to the common `TagData` shape exposed by `loa
 - **MP4** always writes both forms. On read the QuickTime form wins, unless the Nero list holds more chapters. When the two disagree a `Warning` (`mp4-chapter-mismatch`) names the form that was used. M4B files resolve to `mp4` / `m4a` and take the same path.
 - **MP4 chapter pictures** are not read. A file that has a chapter picture track gets the `Warning` `mp4-chapter-pictures`, and replacing its chapters throws `MmeError` (`chapter-pictures-present`) unless `overwriteChapterPictures: true` is passed, because the rewrite removes the pictures.
 - **Vorbis Comment** keys match `^CHAPTER(\d{1,3})(NAME|URL)?$` (case-insensitive). Numbers starting at 000 are accepted on read; the writer renumbers from 001. Times accept `HH:MM:SS.mmm`, `MM:SS.mmm` and `,` as the decimal separator; the writer always emits `HH:MM:SS.mmm`.
+- **ID3v2** reads a hierarchy from nested `CTOC` frames into `subChapters`, but does not write one: parents and children are all written as `CHAP` frames under a single top-level `CTOC`, so the list reads back flat. That `CTOC` holds at most 255 entries; writing more chapters (sub-chapters included) fails with `MmeError` (`invalid-tag`). `getChapterSupport` still lists `subChapters` for ID3v2 and reports no `maxCount` (issue #137).
 - A hierarchy (`subChapters`) written to a format other than ID3v2 keeps only its leaf chapters.
 - Omitting `WriteOptions.chapters` leaves the chapters in the file untouched in every format, including chapters written by other tools.
 
