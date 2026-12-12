@@ -774,6 +774,68 @@ it("keeps the tracks a chap lists past the 64 IDs the reader looks at", async ()
   expect((await readMp4(written)).chapters).toEqual(READ_BACK);
 });
 
+it("removes a title track listed past the 64 IDs the reader looks at, so it cannot come back", async () => {
+  // 63 IDs no track carries sit between two title tracks: the second is the 65th ID.
+  const filler = Array.from({ length: 63 }, (_, index) => 1_000 + index);
+  const { bytes } = buildMp4({
+    layout: [
+      "moov",
+      { pieces: [audio("a1", "AUDIO-ONE"), titles("t", "Old"), titles("h", "Hidden")] },
+    ],
+    tracks: [
+      {
+        id: 1,
+        handler: "soun",
+        entry: "mp4a",
+        chunks: ["a1"],
+        tref: atom("chap", u32(2, ...filler, 3)),
+      },
+      { id: 2, handler: "text", entry: "text", chunks: ["t"], durations: [1_000] },
+      { id: 3, handler: "text", entry: "text", chunks: ["h"], durations: [1_000] },
+    ],
+  });
+  expect((await readMp4(bytes)).chapters.map((chapter) => chapter.title)).toEqual(["Old"]);
+
+  const replaced = await writeMp4(bytes, { tag: {}, chapters: CHAPTERS });
+  expect(inspect(replaced).tracks.map((track) => [track.trackId, track.handlerType])).toEqual([
+    [1, "soun"],
+    [2, "text"],
+  ]);
+  expect(chapIds(replaced, 1)).toEqual([2, ...filler]);
+  expect((await readMp4(replaced)).chapters).toEqual(READ_BACK);
+
+  // Removing the chapters moves the remaining IDs up; no title track is left to find.
+  const cleared = await writeMp4(replaced, { tag: {}, chapters: [] });
+  expect((await readMp4(cleared)).chapters).toEqual([]);
+  expect(inspect(cleared).tracks.map((track) => track.trackId)).toEqual([1]);
+  expect(readSamples(cleared, 1)).toEqual(["AUDIO-ONE"]);
+});
+
+it("removes a title track that only a second chap box lists", async () => {
+  const { bytes } = buildMp4({
+    layout: [
+      "moov",
+      { pieces: [audio("a1", "AUDIO-ONE"), titles("t", "Old"), titles("h", "Hidden")] },
+    ],
+    tracks: [
+      {
+        id: 1,
+        handler: "soun",
+        entry: "mp4a",
+        chunks: ["a1"],
+        tref: Buffer.concat([atom("chap", u32(2)), atom("chap", u32(3))]),
+      },
+      { id: 2, handler: "text", entry: "text", chunks: ["t"], durations: [1_000] },
+      { id: 3, handler: "text", entry: "text", chunks: ["h"], durations: [1_000] },
+    ],
+  });
+  const cleared = await writeMp4(bytes, { tag: {}, chapters: [] });
+  expect((await readMp4(cleared)).chapters).toEqual([]);
+  expect(inspect(cleared).tracks.map((track) => track.trackId)).toEqual([1]);
+  expect(trefTypes(cleared, 1)).toBeUndefined();
+  expect(readSamples(cleared, 1)).toEqual(["AUDIO-ONE"]);
+});
+
 it("rejects a file whose chapter samples are interleaved with audio", async () => {
   const { bytes } = buildMp4({
     layout: [

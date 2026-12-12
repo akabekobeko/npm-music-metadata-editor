@@ -11,6 +11,7 @@ import { assertChangesAreSafe } from "./assertChangesAreSafe.js";
 import { buildChapterSamples } from "./buildChapterSamples.js";
 import { buildMdatEdits, type MdatChange } from "./buildMdatEdits.js";
 import { computeChapterDurations } from "./computeChapterDurations.js";
+import { listChapterReferences } from "./listChapterReferences.js";
 import { locateSampleRange } from "./locateSampleRange.js";
 import { readMovieHeader } from "./readMovieHeader.js";
 import { rescaleEdts } from "./rescaleEdts.js";
@@ -39,7 +40,9 @@ type Args = {
  *
  * The existing QuickTime chapters are located (every title and picture track
  * that any `chap` reference lists, and the bytes of their samples) and
- * marked for removal. A listed track of any other kind stays in the file and
+ * marked for removal. Title tracks are found through every `chap` box in
+ * full; picture tracks through the references the reader sees, which are the
+ * ones it warns about. A listed track of any other kind stays in the file and
  * keeps its reference (see `rewriteChapterReference`). When there are chapters
  * to write, their title samples take the place of the old ones, or go to the
  * front of the first `mdat` when the file had none; the new track gets the
@@ -70,7 +73,16 @@ export const planMp4Chapters = ({
   // whatever stayed referenced would read back as the old chapters.
   const referenced = referencedTracks(tracks);
   const pictureTracks = referenced.filter(isChapterPictureTrack);
-  const titleTracks = referenced.filter((track) => track.handlerType === "text");
+  // Title tracks are looked for in every `chap` box and past the number of
+  // IDs the reader takes: an ID that stays moves up when others leave, and a
+  // title track left behind would come into the reader's view later.
+  const allReferences = listChapterReferences(source, tracks);
+  const titleTracks = tracks.filter(
+    (track) =>
+      track.handlerType === "text" &&
+      track.trackId !== undefined &&
+      allReferences.has(track.trackId),
+  );
   if (pictureTracks.length > 0 && !overwriteChapterPictures) {
     throw createMmeError({
       code: "chapter-pictures-present",

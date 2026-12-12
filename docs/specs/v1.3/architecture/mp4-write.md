@@ -172,7 +172,7 @@ chapter を書き換える前に、既存のものを次のとおり取り除き
 | 対象 | 処理 |
 | --- | --- |
 | `chpl` | `udta` から落とす |
-| chapter の text track | `trak` を `moov` から落とす。[読み取り](mp4-read.md) が選ぶ 1 本だけでなく、どれかの track の `chap` が挙げる text track をすべて落とす。残すと、次の読み取りで古い chapter が現れるため |
+| chapter の text track | `trak` を `moov` から落とす。[読み取り](mp4-read.md) が選ぶ 1 本だけでなく、どれかの track の `chap` が挙げる text track をすべて落とす。残すと、次の読み取りで古い chapter が現れるため。対象は、読み取りが見ない範囲 (`tref` の 2 つ目以降の `chap`、1 つの `chap` の 65 件目以降の ID) も含めて探す。`chap` を書き換えると残した ID の位置が前へ詰まり、読み取りの範囲に入ってくるため |
 | `tref` / `chap` | 取り除く track の ID を `chap` から除く。`chap` が空になれば `chap` を、`tref` が空になれば `tref` も落とす。取り除かない track の ID は、新しい chapter track を参照する `chap` にも残す。title でも chapter 画像でもない track (動画の codec の track など) や、読み取りが見ない 65 件目以降の ID の track が、参照を失ってファイルに取り残されないようにするため |
 | title の sample | 読み取りが選ぶ track の範囲を、新しい sample で置き換える (空配列なら 0 バイトで置き換える)。ほかの text track の sample は取り除く |
 | chapter 画像の track と sample | `overwriteChapterPictures` が `true` のときだけ、`trak` と sample の範囲を取り除く。どの track の `chap` が挙げる画像の track も保護の対象。画像の track は sample entry が `jpeg` または `png ` のもの ([読み取り](mp4-read.md)) |
