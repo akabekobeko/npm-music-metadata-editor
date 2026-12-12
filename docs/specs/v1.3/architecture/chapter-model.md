@@ -96,7 +96,8 @@ v1.2 の writer は親と子をすべて `CHAP` として並べ、256 件以上�
 そこで MP3 / WAV / AIFF の writer は、渡された chapter を読み取りの結果と比べ、同じなら `chapters` が `undefined` のときと同じ経路を通り、`CHAP` / `CTOC` をそのまま残します。[MP4](mp4-write.md) と [Vorbis Comment](vorbis-comment.md) の「変更のない chapter」と同じ考え方です。
 
 - 比べるのは葉の chapter を渡された順に並べたものの、`id`、開始・終了時刻 (ms 未満は切り捨て)、title、URL、画像 (MIME type、種類、説明、バイト列)。title と URL は、ないものと空文字を同じとみなす
-- 残す frame はバイト列のまま書き戻す。`CHAP` / `CTOC` に埋め込まれた frame は v2.3 と v2.4 で形式が違うため、`CHAP` / `CTOC` を持つ tag を別の version として書くときは一致とみなさず、作り直す (MP3 は既定で v2.3 として書くので、v2.4 の tag が該当する)
+- 残す `CHAP` は、byte offset (開始・終了) だけを `0xFFFFFFFF` (未使用) に変える。保存で tag の大きさや ID3 chunk の位置が変わると音声の位置がずれ、offset を優先する player が誤った位置へ seek するためである。時刻は変わらないので、player は時刻で seek する。`chapters` を省略した保存でも同じ扱いにする (`extras/id3v2Extras/clearChapByteOffsets.ts`)
+- それ以外は、sub-frame を含めてバイト列のまま書き戻す。`CHAP` / `CTOC` に埋め込まれた frame は v2.3 と v2.4 で形式が違うため、`CHAP` / `CTOC` を持つ tag を別の version として書くときは一致とみなさず、作り直す (MP3 は既定で v2.3 として書くので、v2.4 の tag が該当する)
 - 判定は `extras/id3v2Extras/matchesId3v2Chapters.ts` に置く
 
 ## 対応状況の公開

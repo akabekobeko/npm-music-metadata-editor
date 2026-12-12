@@ -1,4 +1,5 @@
 import { Buffer } from "node:buffer";
+import { clearChapByteOffsets } from "../../../extras/id3v2Extras/clearChapByteOffsets.js";
 import { matchesId3v2Chapters } from "../../../extras/id3v2Extras/matchesId3v2Chapters.js";
 import {
   EXTRA_FRAME_IDS,
@@ -75,9 +76,12 @@ export const buildId3Chunk = ({
   const preserveFrames: readonly Id3v2Frame[] =
     existingTag === undefined
       ? []
-      : existingTag.frames.filter(
-          (frame) => !known.has(frame.id) && frame.id !== "COMM" && !overridden.has(frame.id),
-        );
+      : existingTag.frames
+          .filter(
+            (frame) => !known.has(frame.id) && frame.id !== "COMM" && !overridden.has(frame.id),
+          )
+          // The chunk may move within the file, so byte offsets would go stale.
+          .map(clearChapByteOffsets);
 
   const extraFrames = synthesizeExtraFrames({
     pictures,

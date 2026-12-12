@@ -192,3 +192,34 @@ it("keeps more than 255 chapters written by another tool when the track is saved
   const updated = await writeMetadata(original, { tag: { title: "T" }, chapters: before.chapters });
   expect((await readMetadata(updated)).chapters).toEqual(chapters);
 });
+
+it.each([
+  ["handed back unchanged", true],
+  ["omitted", false],
+])(
+  "marks the byte offsets of kept CHAP frames as unused when chapters are %s",
+  async (_label, handBack) => {
+    const withOffsets = CHAPTERS.map((chapter) => {
+      const frame = chapterToChap({ chapter, majorVersion: 3 });
+      const data = frame.data.slice();
+      const view = new DataView(data.buffer, data.byteOffset, data.byteLength);
+      view.setUint32(chapter.id.length + 1 + 8, 4096);
+      view.setUint32(chapter.id.length + 1 + 12, 8192);
+      return { ...frame, data };
+    });
+    const original = await mp3With(
+      writeId3v2({ majorVersion: 3, tag: {}, preserveFrames: withOffsets }),
+    );
+    const before = await readMetadata(original);
+    expect(before.chapters).toEqual(CHAPTERS);
+
+    const updated = await writeMetadata(original, {
+      tag: { title: "A title that makes the tag longer and moves the audio" },
+      ...(handBack ? { chapters: before.chapters } : {}),
+    });
+    expect(chapterFrames(updated)).toEqual(
+      CHAPTERS.map((chapter) => chapterToChap({ chapter, majorVersion: 3 })),
+    );
+    expect((await readMetadata(updated)).chapters).toEqual(CHAPTERS);
+  },
+);

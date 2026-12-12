@@ -22,7 +22,8 @@ type Args = {
  * not be harmless: the writer emits one flat `CTOC`, so a nested table of
  * contents written by another tool would be lost, along with any `CHAP`
  * sub-frame the reader does not surface. When this returns `true` the writer
- * leaves every `CHAP` and `CTOC` frame exactly as it is.
+ * keeps every `CHAP` and `CTOC` frame, changing only the byte offsets of a
+ * `CHAP` (see `clearChapByteOffsets`).
  *
  * The comparison is the one a round trip can pass: leaf chapters in the order
  * given (the writer does not sort them), by `id`, start and end (fractional
@@ -30,8 +31,8 @@ type Args = {
  * missing title or url equals an empty one. The count limit of the writer
  * takes no part: a tag that reads as more than 255 chapters is kept whole.
  *
- * Kept frames are written back byte for byte, and the sub-frames embedded in
- * a `CHAP` / `CTOC` are laid out differently in v2.3 and v2.4. A tag that
+ * The sub-frames of a kept frame are written back byte for byte, and those
+ * embedded in a `CHAP` / `CTOC` are laid out differently in v2.3 and v2.4. A tag that
  * holds such frames and is written as another version therefore never
  * matches; its chapters are rebuilt for the target version.
  *

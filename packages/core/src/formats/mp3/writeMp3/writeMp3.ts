@@ -1,4 +1,5 @@
 import { Buffer } from "node:buffer";
+import { clearChapByteOffsets } from "../../../extras/id3v2Extras/clearChapByteOffsets.js";
 import { matchesId3v2Chapters } from "../../../extras/id3v2Extras/matchesId3v2Chapters.js";
 import {
   EXTRA_FRAME_IDS,
@@ -57,12 +58,15 @@ export const writeMp3 = async (input: Uint8Array, options: WriteOptions): Promis
   const preserved =
     existing === undefined
       ? []
-      : existing.frames.filter(
-          (frame) =>
-            !knownFrameIds.has(frame.id) &&
-            frame.id !== "COMM" &&
-            !overriddenFrameIds.has(frame.id),
-        );
+      : existing.frames
+          .filter(
+            (frame) =>
+              !knownFrameIds.has(frame.id) &&
+              frame.id !== "COMM" &&
+              !overriddenFrameIds.has(frame.id),
+          )
+          // The audio moves with the tag size, so byte offsets would go stale.
+          .map(clearChapByteOffsets);
 
   const extraFrames = synthesizeExtraFrames({
     pictures: options.pictures,
