@@ -46,13 +46,25 @@ ATL.NET は 3 桁以外の小数部を「そのままのミリ秒」として読
 
 ## 書き込み
 
-`options.chapters` が渡されたときだけ動きます。
+`options.chapters` が渡されたときだけ動きます。ただし、渡された chapter が **ファイルから読める chapter と同じ** なら chapter のエントリーに触れません。
+
+### 変更のない chapter
+
+`loadTrack` が返す `Track` は常に `chapters` を持つため、tag だけを変えて `saveTrack` へ渡すと chapter も渡されます (CLI の `mme write` など)。書き直すと番号と時刻の表記が正規化され、読み取りが捨てるエントリー (開始時刻のない番号、時刻を解釈できない番号) が消えます。
+
+そこで `writeFlac` / `writeOgg` は、渡された chapter を読み取りの結果と比べ、同じなら `chapters` が `undefined` のときと同じ経路を通ります。[MP4](mp4-write.md) の「変更のない chapter」と同じ考え方です。
+
+- 比べるのは末端の chapter を `startMs` 順に並べたものの、開始時刻 (ms 未満は切り捨て)、title、URL。ないものと空文字は同じとみなす
+- `id`、`endMs`、`picture`、階層は Vorbis Comment に書かれないので比べない
+- chapter として読めるエントリーが 1 つもないファイルに空配列を渡した場合も同じ扱いになり、読み取りが捨てるエントリーは残る
+- 判定は `extras/vorbisCommentExtras/matchesVorbisCommentChapters.ts` に置く
 
 ### 既存エントリーの置き換え
 
 `writeFlac` / `writeOgg` は、解釈しないエントリーを `preserveEntries` として書き戻します。chapter が渡されたときは、読み取りと同じ正規表現に合うキーを `preserveEntries` から取り除きます。歌詞で `MANAGED_LYRICS_KEYS` を落としているのと同じ仕組みです。
 
 - `options.chapters` が `undefined`: 既存の chapter のエントリーをそのまま残す
+- ファイルから読める chapter と同じ: 既存の chapter のエントリーをそのまま残す (上の「変更のない chapter」)
 - 空配列: chapter のエントリーを取り除き、何も足さない
 - 正規表現に合わないキー (`CHAPTERS` など) には触れない
 
@@ -75,7 +87,7 @@ CHAPTER002NAME=Creating a new production
 - `endMs` / `picture` は書かない。`subChapters` は平坦化する
 - 件数は先頭から **999 件** で打ち切る (001 始まりで 3 桁に収まる数)
 
-番号を 001 始まりにするのは仕様の例にあわせるためです。000 始まりのファイルを読んで書き戻すと番号が 1 つずれますが、時刻と title は変わりません ([スコープ](../scope.md) の決定事項)。
+番号を 001 始まりにするのは仕様の例にあわせるためです。000 始まりのファイルの chapter を変更して書き戻すと番号が 1 つずれますが、時刻と title は変わりません ([スコープ](../scope.md) の決定事項)。
 
 `getChapterSupport` の `maxCount` には 999 を返します ([chapter モデル](chapter-model.md))。
 
@@ -93,6 +105,7 @@ packages/core/src/extras/chapter/converters/
   formatChapterTimecode.ts
 packages/core/src/extras/vorbisCommentExtras/
   isChapterKey.ts                正規表現による判定 (reader / writer 共用)
+  matchesVorbisCommentChapters.ts  渡された chapter がファイルと同じかの判定 (writer 共用)
 ```
 
 ## テスト
@@ -101,5 +114,6 @@ packages/core/src/extras/vorbisCommentExtras/
 - キー: 小文字、`NAME` のみ、`CHAPTERS`、4 桁の番号
 - 時刻: 小数部なし、1 桁、2 桁 (`.50` が 500 ms)、4 桁以上、`,` 区切り、時の省略、不正な値
 - 書き出し: ミリ秒が 10 から 99 の値の round-trip (1050 ms が `00:00:01.050`)
+- 変更のない chapter: 読んだ chapter をそのまま渡すと、表記の揺れたエントリーと解釈できないエントリーがそのまま残る。1 件でも変えると振り直す
 - 置き換え: chapter 指定時に古いエントリーが残らない。未指定時にそのまま残る。chapter 以外のエントリー (歌詞、画像、未知のキー) が書き込み後も残る
 - FLAC / Ogg Vorbis / Opus のそれぞれで round-trip

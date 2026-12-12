@@ -5,6 +5,7 @@ import {
   MANAGED_EXTRA_KEYS,
 } from "../../../extras/vorbisCommentExtras/buildVorbisCommentExtras.js";
 import { isChapterKey } from "../../../extras/vorbisCommentExtras/isChapterKey.js";
+import { matchesVorbisCommentChapters } from "../../../extras/vorbisCommentExtras/matchesVorbisCommentChapters.js";
 import { tagDataToVorbisComment } from "../../../tags/vorbisComment/tagDataToVorbisComment/tagDataToVorbisComment.js";
 import type { VorbisCommentEntry } from "../../../tags/vorbisComment/types.js";
 import type { WriteOptions } from "../../../types.js";
@@ -25,7 +26,8 @@ const DEFAULT_VENDOR = "music-metadata-editor";
  *    packet bytes.
  * 2. Build a fresh comment packet with the merged tag. Pictures, lyrics and
  *    chapters replace their existing entries only when the caller supplies
- *    them; otherwise those entries pass through untouched.
+ *    them; otherwise those entries pass through untouched. Chapters equal
+ *    to what the file already reads as count as not supplied.
  * 3. Re-page `[comment, setup?]` starting at sequence 1 (the BOS page keeps
  *    sequence 0).
  * 4. Splice the rebuilt header pages between the BOS page and the audio
@@ -41,13 +43,24 @@ export const writeOgg = async (input: Uint8Array, options: WriteOptions): Promis
   const parsed = parseOggHeaders(input);
 
   const vendor = parsed.vorbisComment.vendor === "" ? DEFAULT_VENDOR : parsed.vorbisComment.vendor;
+  // Chapters the file already reads as are left alone: a loaded track hands
+  // them back on every save, and a rewrite would drop the entries the reader
+  // skips.
+  const chapters =
+    options.chapters === undefined ||
+    matchesVorbisCommentChapters({
+      comments: parsed.vorbisComment.comments,
+      chapters: options.chapters,
+    })
+      ? undefined
+      : options.chapters;
   const preserveEntries = filterPreservedExtras({
     entries: parsed.vorbisComment.comments,
     overridePictures: options.pictures !== undefined,
     overrideLyrics: options.lyrics !== undefined,
-    overrideChapters: options.chapters !== undefined,
+    overrideChapters: chapters !== undefined,
   });
-  const chapterEntries = chaptersToVorbisComment(options.chapters ?? []);
+  const chapterEntries = chaptersToVorbisComment(chapters ?? []);
   const extraEntries = buildVorbisCommentExtras({
     pictures: options.pictures,
     lyrics: options.lyrics,
