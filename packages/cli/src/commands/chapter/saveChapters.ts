@@ -1,6 +1,7 @@
 import {
   type ChapterInfo,
   isMmeError,
+  loadTrack,
   MP4_CHAPTER_PICTURES_WARNING_CODE,
   type Track,
 } from "@akabeko/music-metadata-editor";
@@ -20,6 +21,15 @@ type Args = {
 };
 
 /**
+ * Report whether a loaded track has chapter pictures (an MP4 picture track).
+ *
+ * @param track - Track as loaded from the file.
+ * @returns `true` when core attached its chapter-pictures warning.
+ */
+const hasChapterPictures = (track: Track): boolean =>
+  track.warnings.some((warning) => warning.code === MP4_CHAPTER_PICTURES_WARNING_CODE);
+
+/**
  * Write a new chapter list back to the file, guarding existing chapter
  * pictures.
  *
@@ -27,6 +37,10 @@ type Args = {
  * picture track) and refuses with `chapter-pictures-present` unless
  * `overwritePictures` is set; that refusal is reworded here to point at
  * `--overwrite-pictures`. Nothing is written when the write is refused.
+ *
+ * Allowing the removal does not mean it happened: core leaves the chapters,
+ * and with them the pictures, untouched when the new list equals the one in
+ * the file. The removal note is therefore based on the file as saved.
  *
  * @returns Stderr lines for the write: a note when pictures were removed,
  *   then the `wrote` status.
@@ -55,11 +69,10 @@ export const saveChapters = async ({
     throw error;
   }
 
-  const hadPictures = track.warnings.some(
-    (warning) => warning.code === MP4_CHAPTER_PICTURES_WARNING_CODE,
-  );
+  const removedPictures =
+    overwritePictures && hasChapterPictures(track) && !hasChapterPictures(await loadTrack(file));
   return [
-    ...(hadPictures && overwritePictures ? ["[mme] note: chapter pictures removed"] : []),
+    ...(removedPictures ? ["[mme] note: chapter pictures removed"] : []),
     `[mme] wrote: ${file}`,
   ];
 };

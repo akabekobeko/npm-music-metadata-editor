@@ -485,6 +485,22 @@ it("set --overwrite-pictures replaces the chapters and notes the removal", async
   expect(list.stderr).toBe("");
 });
 
+it("set --overwrite-pictures keeps the pictures when the chapters are unchanged", async () => {
+  const file = await prepare("mp4/chapters-quicktime-pictures.m4a");
+  const current = await runCli(["chapter", "list", file]);
+
+  const set = await runCli(["chapter", "set", file, "--json", "-", "--overwrite-pictures"], {
+    stdin: new Uint8Array(Buffer.from(current.stdout, "utf8")),
+  });
+  expect(set.exitCode).toBe(ExitCode.Success);
+  expect(set.stderr).toBe(`[mme] wrote: ${file}\n`);
+
+  const after = await runCli(["chapter", "list", file]);
+  expect(after.stdout).toBe(current.stdout);
+  expect(after.stderr).toBe(current.stderr);
+  expect(after.stderr).toMatch(/^\[warn\] .*picture/);
+});
+
 it("clear refuses to remove chapter pictures without --overwrite-pictures", async () => {
   const file = await prepare("mp4/chapters-quicktime-pictures.m4a");
   const before = await readFile(file);
