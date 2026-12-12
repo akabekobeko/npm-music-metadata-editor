@@ -34,6 +34,8 @@ const supportEntry = ({
   writableTagFields,
   supportsPictures: extras.supportsPictures ?? false,
   supportsChapters: extras.supportsChapters ?? false,
+  chapterFields: extras.chapterFields ?? [],
+  firstChapterStartsAtZero: extras.firstChapterStartsAtZero ?? false,
   supportsLyrics: extras.supportsLyrics ?? false,
   supportsPictureKind: extras.supportsPictureKind ?? false,
 });
@@ -48,12 +50,23 @@ it("treats fileName as never writable even for fully-supported formats", () => {
   expect(isCellWritable({ row: row("mp3"), columnId: "fileName", support })).toBe(false);
 });
 
-it("treats audioFormat / durationMs / warnings / chapters as never writable", () => {
+it("treats audioFormat / durationMs / warnings as never writable", () => {
   const support = supportMap([supportEntry({ format: "mp3", writableTagFields: ["title"] })]);
   expect(isCellWritable({ row: row("mp3"), columnId: "audioFormat", support })).toBe(false);
   expect(isCellWritable({ row: row("mp3"), columnId: "durationMs", support })).toBe(false);
   expect(isCellWritable({ row: row("mp3"), columnId: "warnings", support })).toBe(false);
-  expect(isCellWritable({ row: row("mp3"), columnId: "chapters", support })).toBe(false);
+});
+
+it("returns true for chapters when the format supports them", () => {
+  const support = supportMap([
+    supportEntry({ format: "flac", writableTagFields: [], extras: { supportsChapters: true } }),
+  ]);
+  expect(isCellWritable({ row: row("flac"), columnId: "chapters", support })).toBe(true);
+});
+
+it("returns false for chapters when the format omits chapters support", () => {
+  const support = supportMap([supportEntry({ format: "wma", writableTagFields: [] })]);
+  expect(isCellWritable({ row: row("wma"), columnId: "chapters", support })).toBe(false);
 });
 
 it("returns true for tag fields the format supports", () => {

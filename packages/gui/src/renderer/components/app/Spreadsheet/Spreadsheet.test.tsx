@@ -63,6 +63,7 @@ const renderSpreadsheet = ({ visibleIds, rows, support, handlers = {} }: Scenari
         columnWidths={columnWidths}
         onOpenPictures={() => {}}
         onOpenLyrics={() => {}}
+        onOpenChapters={() => {}}
         onCommit={onCommit}
         onPaste={onPaste}
         onUndo={onUndo}
@@ -110,6 +111,8 @@ const supportEntry = (
   writableTagFields,
   supportsPictures: false,
   supportsChapters: false,
+  chapterFields: [],
+  firstChapterStartsAtZero: false,
   supportsLyrics: false,
   supportsPictureKind: false,
 });

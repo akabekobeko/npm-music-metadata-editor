@@ -27,9 +27,9 @@ export type ColumnId = SimpleColumnId | TagColumnId;
 /**
  * Whether a column is editable, and how:
  *
- * - `"never"` — display-only (file name, format, duration, warnings, chapters).
+ * - `"never"` — display-only (file name, format, duration, warnings).
  * - `"tag"`   — inline cell editing of a `TagData` field (Phase 4).
- * - `"modal"` — dialog editing (pictures / lyrics in Phase 5).
+ * - `"modal"` — dialog editing (pictures / lyrics / chapters).
  */
 export type ColumnEditability = "never" | "tag" | "modal";
 

@@ -107,3 +107,47 @@ it("preserves Uint8Array picture data across the request boundary", async () => 
   expect(opts.pictures[0]?.data).toBeInstanceOf(Uint8Array);
   expect(Array.from(opts.pictures[0]?.data ?? [])).toEqual(Array.from(data));
 });
+
+it("omits overwriteChapterPictures unless the request sets it to true", async () => {
+  const chapters = [{ id: "chp1", startMs: 0, endMs: 1000, title: "Intro" }];
+  await onSaveTrack(event, { filePath, tag: {}, chapters });
+  await onSaveTrack(event, { filePath, tag: {}, chapters, overwriteChapterPictures: false });
+  await onSaveTrack(event, {
+    filePath,
+    tag: {},
+    chapters,
+    overwriteChapterPictures: "yes" as unknown as boolean,
+  });
+
+  for (const [, options] of writeMetadataMock.mock.calls) {
+    expect(options).not.toHaveProperty("overwriteChapterPictures");
+  }
+});
+
+it("forwards overwriteChapterPictures: true to writeMetadata", async () => {
+  await onSaveTrack(event, {
+    filePath,
+    tag: {},
+    chapters: [{ id: "chp1", startMs: 0, endMs: 1000 }],
+    overwriteChapterPictures: true,
+  });
+
+  const [, calledOptions] = writeMetadataMock.mock.calls[0] ?? [];
+  expect(calledOptions).toMatchObject({ overwriteChapterPictures: true });
+});
+
+it("returns core's refusal to remove chapter pictures as the row's error", async () => {
+  writeMetadataMock.mockRejectedValueOnce(
+    Object.assign(new Error("the file has chapter pictures"), {
+      name: "MmeError",
+      code: "chapter-pictures-present",
+    }),
+  );
+
+  const result = await onSaveTrack(event, { filePath, tag: {}, chapters: [] });
+
+  expect(result.ok).toBe(false);
+  if (!result.ok) {
+    expect(result.error).toMatchObject({ name: "MmeError", code: "chapter-pictures-present" });
+  }
+});

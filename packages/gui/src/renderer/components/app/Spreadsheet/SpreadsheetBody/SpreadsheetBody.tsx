@@ -36,6 +36,8 @@ export type SpreadsheetBodyProps = {
   readonly onOpenPictures: (row: TrackRow) => void;
   /** Open the lyrics editor dialog for the given row. */
   readonly onOpenLyrics: (row: TrackRow) => void;
+  /** Open the chapters editor dialog for the given row. */
+  readonly onOpenChapters: (row: TrackRow) => void;
 };
 
 /**
@@ -60,6 +62,7 @@ export function SpreadsheetBody({
   onCancelEditor,
   onOpenPictures,
   onOpenLyrics,
+  onOpenChapters,
 }: SpreadsheetBodyProps) {
   const resolveCellState = useSpreadsheetBody({ selection, editing, support });
 
@@ -117,7 +120,7 @@ export function SpreadsheetBody({
                       column,
                       row,
                       cellWritable,
-                      handlers: { onOpenPictures, onOpenLyrics },
+                      handlers: { onOpenPictures, onOpenLyrics, onOpenChapters },
                     })
                   )}
                 </td>

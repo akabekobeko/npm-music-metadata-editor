@@ -31,6 +31,8 @@ const supportEntry = (
   writableTagFields,
   supportsPictures: false,
   supportsChapters: false,
+  chapterFields: [],
+  firstChapterStartsAtZero: false,
   supportsLyrics: false,
   supportsPictureKind: false,
 });
@@ -83,6 +85,15 @@ describe("applyPaste", () => {
     expect(result.skippedInvalid).toBe(0);
     expect(result.nextRows.map((row) => row.track.tag.title)).toEqual(["X", "Y", "Z"]);
     expect(result.nextRows.every((row) => row.dirty)).toBe(true);
+  });
+
+  it("never writes pasted text into the chapters column", () => {
+    const rows = [buildRow({ filePath: "/a.mp3", audioFormat: "mp3", title: "A" })];
+    const support = supportMap([{ ...supportEntry("mp3", ["title"]), supportsChapters: true }]);
+    const result = applyPaste({ rows, columnId: "chapters", values: ["3"], support });
+    expect(result.applied).toBe(0);
+    expect(result.skippedUnsupported).toBe(1);
+    expect(result.nextRows[0]).toBe(rows[0]);
   });
 
   it("discards extra clipboard values past the row count", () => {

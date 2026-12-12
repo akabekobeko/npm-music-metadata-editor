@@ -33,3 +33,8 @@ it("restores the chapters of the origin snapshot", () => {
   const edited: TrackRow = { ...row, origin, track: { ...origin, chapters: [] } };
   expect(revertRow(edited).track.chapters).toBe(origin.chapters);
 });
+
+it("drops the permission to remove chapter pictures", () => {
+  const row: TrackRow = { ...buildRow(), overwriteChapterPictures: true };
+  expect(revertRow(row)).not.toHaveProperty("overwriteChapterPictures");
+});

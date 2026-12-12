@@ -8,7 +8,6 @@ const NEVER_EDITABLE_COLUMNS = new Set<ColumnId>([
   "audioFormat",
   "durationMs",
   "warnings",
-  "chapters",
 ]);
 
 type Args = {
@@ -51,6 +50,10 @@ export const isCellWritable = ({ row, columnId, support }: Args): boolean => {
 
   if (columnId === "lyrics") {
     return entry.supportsLyrics;
+  }
+
+  if (columnId === "chapters") {
+    return entry.supportsChapters;
   }
 
   // Tag column: id has the form `tag.<field>`.

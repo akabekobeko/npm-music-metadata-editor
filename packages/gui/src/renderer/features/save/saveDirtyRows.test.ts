@@ -135,3 +135,39 @@ it("sends chapters for a row whose chapters differ from its origin", async () =>
   // Removing every chapter is a change too: an empty list must still be sent.
   expect(saveMock).toHaveBeenNthCalledWith(2, expect.objectContaining({ chapters: [] }));
 });
+
+it("sends overwriteChapterPictures only for a row that allowed it and changed its chapters", async () => {
+  const origin: Track = {
+    ...makeTrack(),
+    chapters: [{ id: "chp1", startMs: 0, endMs: 1000, title: "Intro" }],
+  };
+  const edited = [{ id: "chp1", startMs: 0, endMs: 1000, title: "Opening" }];
+  const changed: Track = { ...origin, chapters: edited };
+  await saveDirtyRows({
+    rows: [
+      {
+        filePath: "/allowed.m4b",
+        track: changed,
+        origin,
+        dirty: true,
+        overwriteChapterPictures: true,
+      },
+      { filePath: "/plain.m4b", track: changed, origin, dirty: true },
+      {
+        filePath: "/unchanged.m4b",
+        track: { ...origin, tag: { title: "Renamed" } },
+        origin,
+        dirty: true,
+        overwriteChapterPictures: true,
+      },
+    ],
+    onProgress: () => {},
+  });
+
+  const requests = saveMock.mock.calls.map(([request]) => request as Record<string, unknown>);
+  expect(requests[0]).toMatchObject({ chapters: edited, overwriteChapterPictures: true });
+  expect(requests[1]).toMatchObject({ chapters: edited });
+  expect(requests[1]).not.toHaveProperty("overwriteChapterPictures");
+  expect(requests[2]).not.toHaveProperty("chapters");
+  expect(requests[2]).not.toHaveProperty("overwriteChapterPictures");
+});

@@ -146,3 +146,38 @@ it("markSaveErrors attaches errors per filePath without altering history", () =>
   expect(next.rows[1]?.saveError).toBeUndefined();
   expect(next.history).toEqual([]);
 });
+
+it("commitChapters replaces the chapters, records the permission and pushes history", () => {
+  const loaded = editReducer(initialEditState, {
+    type: "load",
+    rows: [buildRow("/a.m4a", "A"), buildRow("/b.m4a", "B")],
+  });
+  const chapters = [{ id: "chp1", startMs: 0, endMs: 500, title: "Intro" }];
+  const next = editReducer(loaded, {
+    type: "commitChapters",
+    filePath: "/a.m4a",
+    chapters,
+    overwriteChapterPictures: true,
+  });
+
+  expect(next.rows[0]?.track.chapters).toBe(chapters);
+  expect(next.rows[0]?.dirty).toBe(true);
+  expect(next.rows[0]?.overwriteChapterPictures).toBe(true);
+  expect(next.rows[1]).toBe(loaded.rows[1]);
+  expect(next.history).toHaveLength(1);
+});
+
+it("revert after commitChapters restores the chapters and drops the permission", () => {
+  const loaded = editReducer(initialEditState, { type: "load", rows: [buildRow("/a.m4a", "A")] });
+  const edited = editReducer(loaded, {
+    type: "commitChapters",
+    filePath: "/a.m4a",
+    chapters: [{ id: "chp1", startMs: 0, endMs: 500 }],
+    overwriteChapterPictures: true,
+  });
+  const reverted = editReducer(edited, { type: "revert", filePath: "/a.m4a" });
+
+  expect(reverted.rows[0]?.track.chapters).toEqual([]);
+  expect(reverted.rows[0]?.dirty).toBe(false);
+  expect(reverted.rows[0]).not.toHaveProperty("overwriteChapterPictures");
+});

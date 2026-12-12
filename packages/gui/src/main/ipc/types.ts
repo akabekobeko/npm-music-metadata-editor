@@ -216,6 +216,12 @@ export type SaveTrackRequest = {
   readonly pictures?: readonly PictureInfo[];
   /** New chapter list; omit to leave existing chapters untouched. */
   readonly chapters?: readonly ChapterInfo[];
+  /**
+   * Allow the chapter write to remove the chapter pictures an MP4 file
+   * already has. Without it, core refuses to rewrite the chapters of such a
+   * file. Only `true` is forwarded.
+   */
+  readonly overwriteChapterPictures?: boolean;
   /** New lyrics payload; omit to leave existing lyrics untouched. */
   readonly lyrics?: LyricsInfo;
 };
@@ -250,6 +256,26 @@ export type FormatSupportEntry = {
   readonly supportsPictures: boolean;
   /** Whether the format can carry chapter markers. */
   readonly supportsChapters: boolean;
+  /** Chapter fields the format keeps on write (`"url"`, `"picture"`, ...). */
+  readonly chapterFields: ReadonlyArray<string>;
+  /** Maximum chapter count, when the format has one. */
+  readonly maxChapters?: number;
+  /**
+   * A copy of the chapter list that holds fewer chapters than the format as
+   * a whole (the Nero list of MP4). Chapters past `maxCount` are missing from
+   * that copy only.
+   */
+  readonly chapterCappedCopy?: {
+    /** Name of the copy, for messages. */
+    readonly name: string;
+    /** Maximum number of chapters the copy holds. */
+    readonly maxCount: number;
+  };
+  /**
+   * Whether the first chapter is always read back as starting at zero (the
+   * QuickTime chapter track of MP4 covers the timeline from its start).
+   */
+  readonly firstChapterStartsAtZero: boolean;
   /** Whether the format can carry lyrics. */
   readonly supportsLyrics: boolean;
   /**

@@ -3,6 +3,7 @@ import type { ReactNode } from "react";
 import type { ColumnDefinition } from "@/features/spreadsheet/types";
 import type { TrackRow } from "@/features/tracks/types";
 
+import { ChaptersSummaryCell } from "./cells/ChaptersSummaryCell";
 import { DurationCell } from "./cells/DurationCell";
 import { FileNameCell } from "./cells/FileNameCell";
 import { LyricsSummaryCell } from "./cells/LyricsSummaryCell";
@@ -17,6 +18,8 @@ export type CellHandlers = {
   readonly onOpenPictures: (row: TrackRow) => void;
   /** Open the lyrics editor dialog for the given row. */
   readonly onOpenLyrics: (row: TrackRow) => void;
+  /** Open the chapters editor dialog for the given row. */
+  readonly onOpenChapters: (row: TrackRow) => void;
 };
 
 type Args = {
@@ -26,7 +29,7 @@ type Args = {
   readonly row: TrackRow;
   /** Result of `isCellWritable({ row, columnId, support })`. */
   readonly cellWritable: boolean;
-  /** Callbacks invoked from clickable cells (Pictures / Lyrics). */
+  /** Callbacks invoked from clickable cells (Pictures / Lyrics / Chapters). */
   readonly handlers: CellHandlers;
 };
 
@@ -58,6 +61,12 @@ export const renderCell = ({ column, row, cellWritable, handlers }: Args): React
     return <LyricsSummaryCell row={row} disabled={!cellWritable} onOpen={handlers.onOpenLyrics} />;
   }
 
+  if (column.id === "chapters") {
+    return (
+      <ChaptersSummaryCell row={row} disabled={!cellWritable} onOpen={handlers.onOpenChapters} />
+    );
+  }
+
   const value = column.readValue(row);
   if (column.id === "durationMs") {
     return <DurationCell value={value} />;
@@ -67,8 +76,7 @@ export const renderCell = ({ column, row, cellWritable, handlers }: Args): React
     return <TextCell value={value} disabled />;
   }
 
-  // tag.* and the remaining display-only columns (chapters) share the plain
-  // text/number renderers; per-format disabling shows up as a muted style
+  // tag.* columns share the plain text/number renderers; per-format disabling shows up as a muted style
   // without hiding the value.
   const disabled = column.editable !== "never" && !cellWritable;
   if (column.editable === "tag" && column.inputKind === "number") {
