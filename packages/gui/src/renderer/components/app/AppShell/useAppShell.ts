@@ -1,5 +1,5 @@
 import type { FatalPayload } from "@mme/ipc";
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useState } from "react";
 import { useDragAndDrop } from "@/features/dnd/useDragAndDrop";
 import { useEditStore } from "@/features/edit/store";
 import { useSettings } from "@/features/settings/store";
@@ -9,7 +9,6 @@ import type { ColumnDefinition, FormatSupportMap } from "@/features/spreadsheet/
 import type { ResolvedTheme, ThemePreference } from "@/features/theme/types";
 import { useTheme } from "@/features/theme/useTheme";
 import { loadTracks } from "@/features/tracks/loadTracks";
-import { mergeRowsByPath } from "@/features/tracks/mergeRowsByPath";
 import { type LoadDonePayload, useTracksStore } from "@/features/tracks/store";
 import type { TrackRow } from "@/features/tracks/types";
 import type { LocalePreference } from "../../../../shared/locales/types.js";
@@ -113,17 +112,10 @@ export const useAppShell = (): AppShellModel => {
   const [fatal, dismissFatal] = useFatalHandler();
   const [aboutOpen, setAboutOpen] = useState(false);
 
-  // Mirror the latest tracks rows into a ref so `commitLoadResult` can read
-  // them without re-creating itself on every load (idempotent ref assignment
-  // during render — safe and avoids a wake-up `useEffect`).
-  const tracksRowsRef = useRef(tracksState.rows);
-  tracksRowsRef.current = tracksState.rows;
-
   const commitLoadResult = useCallback(
     (payload: LoadDonePayload): void => {
-      const mergedRows = mergeRowsByPath(tracksRowsRef.current, payload.rows);
       tracksDispatch({ type: "load:done", payload });
-      editDispatch({ type: "load", rows: mergedRows });
+      editDispatch({ type: "mergeLoadedRows", rows: payload.rows });
     },
     [tracksDispatch, editDispatch],
   );

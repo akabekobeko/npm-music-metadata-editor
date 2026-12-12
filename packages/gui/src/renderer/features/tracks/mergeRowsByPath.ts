@@ -9,10 +9,9 @@ import type { TrackRow } from "./types.js";
  * follows `existing` first, then any `incoming` rows whose path was not
  * already present.
  *
- * The same projection is used both by the tracks reducer (to produce the
- * next `TracksState.rows`) and by the AppShell loader callbacks (to derive
- * the row set that should be mirrored into the edit reducer), keeping the
- * two stores in lockstep without a render-time mirror effect.
+ * The tracks and edit reducers both use this projection, each merging into
+ * its own current rows. The edit reducer keeps unsaved changes on paths
+ * outside the incoming load batch.
  *
  * @param existing - Rows already in the store.
  * @param incoming - Rows from one IPC `loadMany` round-trip.
