@@ -87,9 +87,16 @@ ATL.NET の `ATL.unit-test/Resources/` にある chapter 付きのテスト デ�
 
 - 先頭から元の長さまでの PCM は完全に一致する。音声データは壊れていない
 - `iTunSMPB` は残っている。chapter を `clear` すると元に戻る
-- 起きるのは、QuickTime 形式の text sample を最初の `mdat` の先頭に置いたとき。tag だけの書き込みでは起きない
+- tag だけの書き込みでは起きない
 - `-f mp4f` で作った `.mp4` と ALAC では起きない
-- 聴感上の影響と、sample の置き場所を変えた場合に解消するかは未確認
+
+**原因**: `udta` の中で、`chpl` を `meta` より前に置いていたことでした。CoreAudio は、`udta` の中で `meta` より前にほかの atom があると `meta` を読まず、`iTunSMPB` を使いません。当初は text sample を `mdat` の先頭に置くことが原因と見ていましたが、sample を `mdat` の末尾や別の `mdat` に移しても変わらず、`chpl` と `meta` の順序を入れ替えるだけで解消しました。
+
+**対応**: `chpl` を `udta` の末尾 (`meta` の後ろ) に置き、`meta` は元の位置で置き換えるようにしました ([MP4 への書き込み](architecture/mp4-write.md) の「`udta` の子の順序」)。`afconvert` で作った AAC の `.m4a` / `.m4b` で、次のことを `afinfo` で確認しています。
+
+- chapter の書き込み、続けての tag の書き込み、chapter の書き直し、全削除のどの後でも、valid frames が 2,646,000、remainder が 976 のまま
+- chapter を書いたファイルをデコードした PCM が、書き込み前とバイト単位で同じ
+- `chpl` が `meta` より前にあるファイルは、chapter を書き換えると解消する。tag だけの書き込みと、同じ chapter を渡す書き込みは `udta` の順序を変えないので、解消しない
 
 ### 問題 B: CLI の tag だけの書き込みで、Vorbis Comment の chapter のエントリーが書き直される (issue #132)
 

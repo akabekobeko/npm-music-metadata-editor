@@ -177,6 +177,25 @@ it("adds chapters in both forms to a file that has none", async () => {
   );
 });
 
+/** The types of the children of `moov.udta`, in file order. */
+const udtaChildren = (bytes: Uint8Array): string[] =>
+  findAtom(parseAtomTree(bytes), ["moov", "udta"])?.children?.map((child) => child.type) ?? [];
+
+it("writes chpl after meta, where CoreAudio still finds the gapless information", async () => {
+  const source = await loadFixture("basic.m4a");
+  expect(udtaChildren(source)).toEqual(["meta"]);
+
+  const written = await writeMp4(source, { tag: {}, chapters: CHAPTERS });
+  expect(udtaChildren(written)).toEqual(["meta", "chpl"]);
+
+  // A tag-only write and a second chapter write keep `meta` first.
+  const retagged = await writeMp4(written, { tag: { title: "Retagged" } });
+  expect(udtaChildren(retagged)).toEqual(["meta", "chpl"]);
+  const rewritten = await writeMp4(retagged, { tag: {}, chapters: CHAPTERS.slice(0, 2) });
+  expect(udtaChildren(rewritten)).toEqual(["meta", "chpl"]);
+  expect(udtaChildren(await writeMp4(rewritten, { tag: {}, chapters: [] }))).toEqual(["meta"]);
+});
+
 it("writes the tag change of the same call along with the chapters", async () => {
   const written = await writeMp4(await loadFixture("basic.m4a"), {
     tag: { title: "Renamed", artist: null },

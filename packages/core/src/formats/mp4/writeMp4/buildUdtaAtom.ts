@@ -22,15 +22,21 @@ type Args = {
  * Rebuild the `udta` atom replacing (or inserting) its `meta` child, and its
  * `chpl` child when the Nero chapters are being rewritten.
  *
- * `meta` always comes last; a new `chpl` sits right before it.
+ * The children keep their order, and `meta` stays where it was (it goes last
+ * when there was none). A new `chpl` goes last, so after `meta`: CoreAudio
+ * reads `meta` only while nothing comes before it in `udta`, and ignores the
+ * gapless information (`iTunSMPB`) of a file where `chpl` comes first.
  *
  * @returns The complete `udta` atom bytes.
  */
 export const buildUdtaAtom = ({ source, udta, newMeta, neroChapters }: Args): Uint8Array => {
-  const otherChildren =
-    udta?.children
-      ?.filter((c) => c.type !== "meta" && (neroChapters === undefined || c.type !== "chpl"))
-      .map((c) => sliceAtom(source, c)) ?? [];
+  const children =
+    udta?.children?.filter((c) => neroChapters === undefined || c.type !== "chpl") ?? [];
+  const firstMeta = children.find((c) => c.type === "meta");
+  const kept = children
+    .filter((c) => c.type !== "meta" || c === firstMeta)
+    .map((c) => (c === firstMeta ? newMeta : sliceAtom(source, c)));
+  const meta = firstMeta === undefined ? [newMeta] : [];
   const chpl = neroChapters?.chpl === undefined ? [] : [neroChapters.chpl];
-  return buildAtom("udta", concat([...otherChildren, ...chpl, newMeta]));
+  return buildAtom("udta", concat([...kept, ...meta, ...chpl]));
 };

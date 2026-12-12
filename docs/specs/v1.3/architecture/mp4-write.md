@@ -39,7 +39,19 @@ Nero は `udta` の子を足すだけなので、この枠組みに収まりま�
 - title は UTF-8 で 255 バイトまで。超える場合は文字の境界で切る
 - 件数は先頭から 255 件で打ち切る
 - chapter が 0 件なら `chpl` を書かない
-- `udta` の中では `meta` の直前に置く
+- `udta` の末尾に置く。`meta` より後ろになる (下の「`udta` の子の順序」)
+
+### `udta` の子の順序
+
+`buildUdtaAtom` は、`udta` の子を元の順序のまま残します。
+
+- `meta` は元の位置で置き換える。`meta` がなければ末尾に足す。`meta` が複数あれば、最初の位置に 1 つだけ残す
+- 新しい `chpl` は末尾に置く
+- 書き換えない `chpl` は、元の位置に残す
+
+`chpl` を `meta` より前に置かない理由は CoreAudio です。CoreAudio は、`udta` の中で `meta` より前にほかの atom があると `meta` を読みません。`afconvert` が書いた AAC のファイルは gapless の情報を `meta` の `iTunSMPB` だけで持つため、`chpl` を前に置くと remainder が使われず、末尾の encoder padding がデコードされます (issue #131)。`meta` の前の atom を `free` に変えても同じで、`meta` を先頭に戻すと解消します。
+
+v1.2 までは `meta` を常に末尾へ移していました。`meta` の後ろにほかの atom を持つファイルでは、tag だけの書き込みでも同じ問題が起きていたため、元の位置で置き換える形に改めています。
 
 ## QuickTime の書き出し
 
