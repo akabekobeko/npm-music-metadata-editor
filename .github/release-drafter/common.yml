@@ -38,12 +38,12 @@ categories:
     semver-increment: patch
   # Skip the version bump pull requests that
   # `.github/workflows/release-version-bump.yml` opens after a release is
-  # published: they change nothing but `package.json` version fields.
+  # published. They are identified by a dedicated label rather than by path, so
+  # that other `package.json` changes (dependencies, bin, engines ...) stay in
+  # the release notes.
   - type: pre-exclude
     when:
-      paths:
-        - "packages/*/package.json"
-      paths-mode: only
+      label: skip-changelog
 
 # Credit the pull request author only (co-authors of the squashed commits are
 # left out).

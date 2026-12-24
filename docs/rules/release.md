@@ -23,7 +23,7 @@ monorepo のため、**パッケージごとに prefix の異なるタグ** を�
   - cli / gui は core を取り込んで動作するため、core の変更も release notes に載せる。`docs/` や `.github/` だけを変更した PR はどの draft にも載らない。
 - **分類**: PR タイトルの Conventional Commits type で Features / Bug Fixes / Documentation / Maintenance に分ける。type ラベルは改題しても古いものが残るため、分類には使わない。
 - **次バージョン**: 直近の同 prefix タグを基準に、`feat` があれば minor、`!` 付き (breaking change) があれば major、それ以外は patch を提案する。提案と異なるバージョンにする場合は publish 前に draft のタグと Release 名を編集する。
-- バージョン更新のみの PR (`packages/*/package.json` だけを変更) は release notes から除外する。
+- `skip-changelog` ラベルの付いた PR は release notes と次バージョンの判定から除外する。自動作成されるバージョン更新 PR にはこのラベルが付く。
 
 ## リリース手順
 
@@ -42,3 +42,4 @@ monorepo のため、**パッケージごとに prefix の異なるタグ** を�
 ## 前提となるリポジトリ設定
 
 - Settings → Actions → General → Workflow permissions の **「Allow GitHub Actions to create and approve pull requests」を有効** にする。無効のままだと手順 2 の PR 作成が失敗する。
+- `chore` / `pkg:core` / `pkg:cli` / `pkg:gui` / `skip-changelog` ラベルが存在すること。手順 2 の PR 作成時に付与するため、存在しないと作成が失敗する。

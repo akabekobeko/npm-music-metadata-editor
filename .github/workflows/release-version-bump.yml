@@ -95,13 +95,15 @@ jobs:
 
           # Pull requests opened with GITHUB_TOKEN do not trigger other
           # workflows, so `pr-label.yml` does not run: label it here.
+          # `skip-changelog` keeps it out of the draft releases.
           gh pr create \
             --base "$BASE" \
             --head "$branch" \
             --title "$title" \
             --body "Align \`$manifest\` with the published release [$TAG]($RELEASE_URL)." \
             --label chore \
-            --label "pkg:$PACKAGE"
+            --label "pkg:$PACKAGE" \
+            --label skip-changelog
 
           # Assigning is best effort: the publisher may not be assignable (a
           # bot or an app), and that must not fail the pull request creation.
