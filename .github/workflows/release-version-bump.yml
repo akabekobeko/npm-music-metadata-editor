@@ -63,7 +63,10 @@ jobs:
           VERSION: ${{ steps.target.outputs.version }}
           TAG: ${{ github.event.release.tag_name }}
           RELEASE_URL: ${{ github.event.release.html_url }}
-          RELEASE_AUTHOR: ${{ github.event.release.author.login }}
+          # The user who published the release. `release.author` is whoever
+          # created the draft, which is `github-actions[bot]` for the drafts
+          # Release Drafter writes.
+          PUBLISHER: ${{ github.event.sender.login }}
           BASE: ${{ github.event.repository.default_branch }}
         run: |
           set -eu
@@ -98,5 +101,10 @@ jobs:
             --title "$title" \
             --body "Align \`$manifest\` with the published release [$TAG]($RELEASE_URL)." \
             --label chore \
-            --label "pkg:$PACKAGE" \
-            --assignee "$RELEASE_AUTHOR"
+            --label "pkg:$PACKAGE"
+
+          # Assigning is best effort: the publisher may not be assignable (a
+          # bot or an app), and that must not fail the pull request creation.
+          if ! gh pr edit "$branch" --add-assignee "$PUBLISHER"; then
+            echo "::notice::Could not assign '$PUBLISHER' to the pull request."
+          fi
