@@ -32,8 +32,8 @@ type Args = {
  * The fields before the sub-frames (element ID, times, child element IDs)
  * are the same in both versions and stay as they are, so a nested table of
  * contents and any number of chapters survive. Bytes after the last
- * sub-frame that parses (padding, or data the reader cannot interpret) are
- * kept unchanged.
+ * sub-frame that parses (padding, or data the reader cannot interpret, such
+ * as a v2.4 sub-frame whose size is not synchsafe) are kept unchanged.
  *
  * @returns `frame` itself when it is not a `CHAP` / `CTOC`, the version does
  *   not change, it was read from a v2.2 tag (which has no such frames), or it
@@ -51,7 +51,10 @@ export const convertChapSubFrames = ({ frame, from, to }: Args): Id3v2Frame => {
 
   const parts: Uint8Array[] = [frame.data.subarray(0, start)];
   let cursor = start;
-  while (cursor < frame.data.length) {
+  while (
+    cursor < frame.data.length &&
+    hasReadableSize({ body: frame.data, offset: cursor, from })
+  ) {
     const result = parseFrame({ body: frame.data, offset: cursor, majorVersion: from });
     if (result.kind !== "frame") {
       break;
@@ -71,6 +74,31 @@ export const convertChapSubFrames = ({ frame, from, to }: Args): Id3v2Frame => {
 
   return { ...frame, data };
 };
+
+/** Arguments for {@link hasReadableSize}. */
+type SizeArgs = {
+  /** `CHAP` / `CTOC` body bytes. */
+  readonly body: Uint8Array;
+  /** Offset of a sub-frame header within `body`. */
+  readonly offset: number;
+  /** Major version the sub-frame is parsed as. */
+  readonly from: Id3v2MajorVersion;
+};
+
+/**
+ * Tell whether the size of a sub-frame header can be decoded.
+ *
+ * `parseFrame` throws on a v2.4 size with the high bit of a byte set (not
+ * synchsafe; some tools write a plain integer there) instead of reporting an
+ * error, which would fail the whole save over a sub-frame that is only
+ * carried along.
+ *
+ * @returns `false` when the header is a v2.4 one whose size is not synchsafe.
+ */
+const hasReadableSize = ({ body, offset, from }: SizeArgs): boolean =>
+  from !== 4 ||
+  offset + 8 > body.length ||
+  body.subarray(offset + 4, offset + 8).every((byte) => (byte & 0x80) === 0);
 
 /**
  * Locate the sub-frames of a `CHAP` body.

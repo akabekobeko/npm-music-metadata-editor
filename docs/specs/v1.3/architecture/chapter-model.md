@@ -98,7 +98,7 @@ v1.2 の writer は親と子をすべて `CHAP` として並べ、256 件以上�
 - 比べるのは葉の chapter を渡された順に並べたものの、`id`、開始・終了時刻 (ms 未満は切り捨て)、title、URL、画像 (MIME type、種類、説明、バイト列)。title と URL は、ないものと空文字を同じとみなす
 - 残す `CHAP` は、byte offset (開始・終了) だけを `0xFFFFFFFF` (未使用) に変える。保存で tag の大きさや ID3 chunk の位置が変わると音声の位置がずれ、offset を優先する player が誤った位置へ seek するためである。時刻は変わらないので、player は時刻で seek する。`chapters` を省略した保存でも同じ扱いにする (`extras/id3v2Extras/clearChapByteOffsets.ts`)
 - tag を別の version として書くときは、残す `CHAP` / `CTOC` の sub-frame を元の version で解析し、書き込む version の header で組み立て直す (`extras/id3v2Extras/convertChapSubFrames.ts`)。sub-frame の header の size は v2.3 では通常の整数、v2.4 では synchsafe で、そのまま残すと 128 バイト以上の sub-frame (長い title、chapter 画像) が読めなくなるためである。MP3 は既定で v2.3 として書くので、v2.4 の tag が該当する。sub-frame より前の部分 (element ID、時刻、子の element ID) はどちらの version でも同じなので、入れ子の `CTOC` と 256 件以上の `CHAP` はそのまま残る。`chapters` を省略した保存でも同じ扱いにする (issue #140)
-- sub-frame の本体は解析後のもの (v2.4 の unsynchronisation と data length indicator を外したもの) で、flag は 0 になる。writer が残すほかの frame と同じ扱いである。最後に解析できた sub-frame より後ろのバイト (padding、解析できないデータ) は変えない
+- sub-frame の本体は解析後のもの (v2.4 の unsynchronisation と data length indicator を外したもの) で、flag は 0 になる。writer が残すほかの frame と同じ扱いである。最後に解析できた sub-frame より後ろのバイト (padding、解析できないデータ、synchsafe でない size を持つ v2.4 の sub-frame) は変えない
 - それ以外は、sub-frame を含めてバイト列のまま書き戻す。version が変わらない保存では sub-frame にも触れない
 - 判定は `extras/id3v2Extras/matchesId3v2Chapters.ts` に置く
 

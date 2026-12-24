@@ -109,3 +109,22 @@ it("drops the data length indicator of a v2.4 sub-frame", () => {
   const converted = convertChapSubFrames({ frame: { ...plain, data }, from: 4, to: 3 });
   expect(chapToChapter({ body: converted.data, majorVersion: 3 })?.title).toBe("x".repeat(150));
 });
+
+it("keeps a v2.4 sub-frame whose size is not synchsafe, and everything after it", () => {
+  const short = { id: "ch1", startMs: 0, endMs: 1, url: "https://example.com/" };
+  const withUrl = chapterToChap({ chapter: short, majorVersion: 4 });
+  // A title of 200 characters written with a plain integer size (201 = 0xC9).
+  const withTitle = chapterToChap({
+    chapter: { id: "ch1", startMs: 0, endMs: 1, title: "t".repeat(200) },
+    majorVersion: 3,
+  });
+  const tail = withTitle.data.subarray(short.id.length + 1 + 16);
+  const data = new Uint8Array([...withUrl.data, ...tail]);
+
+  const converted = convertChapSubFrames({ frame: { ...withUrl, data }, from: 4, to: 3 });
+  expect(converted.data).toEqual(data);
+  expect(chapToChapter({ body: converted.data, majorVersion: 3 })).toEqual({
+    ...short,
+    title: "t".repeat(200),
+  });
+});
