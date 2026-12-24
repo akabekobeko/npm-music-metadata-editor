@@ -13,4 +13,5 @@
 | [テスト](testing.md) | テスト実装の方針、境界網羅、フィクスチャの扱い |
 | [型定義、定数](types-and-constants.md) | `type` / 定数の置き場ルール (`types.ts` / `constants.ts`) |
 | [Git 運用](git.md) | コミット / ブランチ / PR の命名 (Conventional Commits v1.0.0) |
+| [リリース運用](release.md) | パッケージ別のタグ、Release Drafter による release notes 生成、リリース手順 |
 | [ディレクトリ規約](directory-structure.md) | `src/` と `docs/` のディレクトリ構成、共用 `types.ts` / `constants.ts` の置き場 |

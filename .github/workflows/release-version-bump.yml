@@ -1,0 +1,112 @@
+name: Release Version Bump
+
+# When a GitHub release is published, align the `version` of the released
+# package's `package.json` with the release tag and open a pull request for it.
+# `npm publish` stays manual: run it from `main` after that pull request merges.
+on:
+  release:
+    types: [published]
+
+permissions:
+  contents: read
+
+jobs:
+  bump:
+    runs-on: ubuntu-latest
+    permissions:
+      # Push the bump branch.
+      contents: write
+      # Open the pull request and label it.
+      pull-requests: write
+    steps:
+      - name: Resolve package and version from the release tag
+        id: target
+        env:
+          TAG: ${{ github.event.release.tag_name }}
+        run: |
+          set -eu
+
+          # Tag scheme (see `docs/rules/release.md`):
+          #   v1.2.3     -> core
+          #   cli-v1.2.3 -> cli
+          #   gui-v1.2.3 -> gui
+          case "$TAG" in
+            cli-v*) package=cli; version="${TAG#cli-v}" ;;
+            gui-v*) package=gui; version="${TAG#gui-v}" ;;
+            v*) package=core; version="${TAG#v}" ;;
+            *)
+              echo "::notice::Tag '$TAG' does not belong to a package. Skipping."
+              exit 0
+              ;;
+          esac
+
+          # Accept plain semver only (with an optional prerelease), so that the
+          # value is safe to use in a branch name and in `package.json`.
+          if ! printf '%s' "$version" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$'; then
+            echo "::error::Tag '$TAG' does not carry a semver version."
+            exit 1
+          fi
+
+          echo "package=$package" >> "$GITHUB_OUTPUT"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/checkout@v4
+        if: steps.target.outputs.package != ''
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+
+      - name: Update package.json and open a pull request
+        if: steps.target.outputs.package != ''
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          PACKAGE: ${{ steps.target.outputs.package }}
+          VERSION: ${{ steps.target.outputs.version }}
+          TAG: ${{ github.event.release.tag_name }}
+          RELEASE_URL: ${{ github.event.release.html_url }}
+          # The user who published the release. `release.author` is whoever
+          # created the draft, which is `github-actions[bot]` for the drafts
+          # Release Drafter writes.
+          PUBLISHER: ${{ github.event.sender.login }}
+          BASE: ${{ github.event.repository.default_branch }}
+        run: |
+          set -eu
+
+          manifest="packages/$PACKAGE/package.json"
+          (cd "packages/$PACKAGE" && npm pkg set "version=$VERSION")
+
+          if git diff --quiet -- "$manifest"; then
+            echo "::notice::$manifest is already at $VERSION. Nothing to do."
+            exit 0
+          fi
+
+          branch="chore/bump-$PACKAGE-v$VERSION"
+          title="chore($PACKAGE): bump version to $VERSION"
+
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git switch -c "$branch"
+          git commit -m "$title" -- "$manifest"
+          git push --force origin "$branch"
+
+          if [ -n "$(gh pr list --head "$branch" --state open --json number --jq '.[].number')" ]; then
+            echo "::notice::A pull request for $branch is already open."
+            exit 0
+          fi
+
+          # Pull requests opened with GITHUB_TOKEN do not trigger other
+          # workflows, so `pr-label.yml` does not run: label it here.
+          # `skip-changelog` keeps it out of the draft releases.
+          gh pr create \
+            --base "$BASE" \
+            --head "$branch" \
+            --title "$title" \
+            --body "Align \`$manifest\` with the published release [$TAG]($RELEASE_URL)." \
+            --label chore \
+            --label "pkg:$PACKAGE" \
+            --label skip-changelog
+
+          # Assigning is best effort: the publisher may not be assignable (a
+          # bot or an app), and that must not fail the pull request creation.
+          if ! gh pr edit "$branch" --add-assignee "$PUBLISHER"; then
+            echo "::notice::Could not assign '$PUBLISHER' to the pull request."
+          fi

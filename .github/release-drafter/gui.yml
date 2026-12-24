@@ -1,0 +1,19 @@
+# Release Drafter settings for `packages/gui`.
+# Tags: `gui-v<version>` (see `docs/rules/release.md`).
+_extends:
+  from: /.github/release-drafter/common.yml
+  strategy:
+    categories: append
+
+name-template: "GUI v$RESOLVED_VERSION"
+tag-template: "gui-v$RESOLVED_VERSION"
+# Only the releases whose tag starts with this prefix belong to this package.
+tag-prefix: "gui-v"
+latest: false
+
+categories:
+  - type: pre-include
+    when:
+      paths:
+        - "packages/gui/**"
+        - "packages/core/**"

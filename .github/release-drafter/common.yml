@@ -1,0 +1,58 @@
+# Shared Release Drafter settings. Each package config (`core.yml` / `cli.yml` /
+# `gui.yml`) extends this file and appends a `pre-include` category that limits
+# the draft to the pull requests touching that package.
+#
+# Pull request titles follow Conventional Commits (`docs/rules/git.md`), so the
+# categories match on the title type only. The type labels are derived from the
+# title by `.github/workflows/pr-label.yml`, which never removes a label: after
+# a retitle (`feat` -> `fix`) the stale label would win if it were matched too.
+categories:
+  - title: "🚀 Features"
+    semver-increment: minor
+    exclusive: true
+    when:
+      conventional:
+        type: feat
+  - title: "🐛 Bug Fixes"
+    semver-increment: patch
+    exclusive: true
+    when:
+      conventional:
+        type: fix
+  - title: "📝 Documentation"
+    semver-increment: patch
+    exclusive: true
+    when:
+      conventional:
+        type: docs
+  # Receives everything else (chore / refactor / test / ci / build ...).
+  - title: "🧰 Maintenance"
+    semver-increment: patch
+  # `feat!: ...` / `fix(core)!: ...` raise the next version to a major.
+  - type: version-resolver
+    semver-increment: major
+    when:
+      conventional:
+        breaking: true
+  - type: version-resolver
+    semver-increment: patch
+  # Skip the version bump pull requests that
+  # `.github/workflows/release-version-bump.yml` opens after a release is
+  # published. They are identified by a dedicated label rather than by path, so
+  # that other `package.json` changes (dependencies, bin, engines ...) stay in
+  # the release notes.
+  - type: pre-exclude
+    when:
+      label: skip-changelog
+
+# Credit the pull request author only (co-authors of the squashed commits are
+# left out).
+change-template: "* $CHANGE_TITLE by @$CHANGE_AUTHOR in $CHANGE_REFERENCE"
+# Keep markdown control characters in a title from being rendered.
+change-title-escapes: '\<*_&'
+sort-direction: ascending
+
+template: |
+  $CHANGES
+
+  **Full Changelog**: https://github.com/$OWNER/$REPOSITORY/compare/$PREVIOUS_TAG...$RESOLVED_TAG
