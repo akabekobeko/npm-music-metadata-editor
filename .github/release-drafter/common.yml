@@ -3,32 +3,28 @@
 # the draft to the pull requests touching that package.
 #
 # Pull request titles follow Conventional Commits (`docs/rules/git.md`), so the
-# categories match on the title type first and fall back to the type labels that
-# `.github/workflows/pr-label.yml` applies.
+# categories match on the title type only. The type labels are derived from the
+# title by `.github/workflows/pr-label.yml`, which never removes a label: after
+# a retitle (`feat` -> `fix`) the stale label would win if it were matched too.
 categories:
   - title: "🚀 Features"
     semver-increment: minor
     exclusive: true
     when:
-      - conventional:
-          type: feat
-      - label: feat
+      conventional:
+        type: feat
   - title: "🐛 Bug Fixes"
     semver-increment: patch
     exclusive: true
     when:
-      - conventional:
-          type: fix
-      - labels:
-          - fix
-          - bug
+      conventional:
+        type: fix
   - title: "📝 Documentation"
     semver-increment: patch
     exclusive: true
     when:
-      - conventional:
-          type: docs
-      - label: docs
+      conventional:
+        type: docs
   # Receives everything else (chore / refactor / test / ci / build ...).
   - title: "🧰 Maintenance"
     semver-increment: patch

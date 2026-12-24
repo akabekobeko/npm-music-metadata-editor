@@ -21,7 +21,7 @@ monorepo のため、**パッケージごとに prefix の異なるタグ** を�
   - cli: `packages/cli/**` と `packages/core/**`
   - gui: `packages/gui/**` と `packages/core/**`
   - cli / gui は core を取り込んで動作するため、core の変更も release notes に載せる。`docs/` や `.github/` だけを変更した PR はどの draft にも載らない。
-- **分類**: PR タイトルの Conventional Commits type (なければ type ラベル) で Features / Bug Fixes / Documentation / Maintenance に分ける。
+- **分類**: PR タイトルの Conventional Commits type で Features / Bug Fixes / Documentation / Maintenance に分ける。type ラベルは改題しても古いものが残るため、分類には使わない。
 - **次バージョン**: 直近の同 prefix タグを基準に、`feat` があれば minor、`!` 付き (breaking change) があれば major、それ以外は patch を提案する。提案と異なるバージョンにする場合は publish 前に draft のタグと Release 名を編集する。
 - バージョン更新のみの PR (`packages/*/package.json` だけを変更) は release notes から除外する。
 
