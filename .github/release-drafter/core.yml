@@ -1,0 +1,18 @@
+# Release Drafter settings for `packages/core`.
+# Tags: `v<version>` (see `docs/rules/release.md`).
+_extends:
+  from: /.github/release-drafter/common.yml
+  strategy:
+    categories: append
+
+name-template: "v$RESOLVED_VERSION"
+tag-template: "v$RESOLVED_VERSION"
+# Only the releases whose tag starts with this prefix belong to this package.
+tag-prefix: "v"
+latest: true
+
+categories:
+  - type: pre-include
+    when:
+      paths:
+        - "packages/core/**"

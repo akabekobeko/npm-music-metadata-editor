@@ -1,0 +1,19 @@
+# Release Drafter settings for `packages/cli`.
+# Tags: `cli-v<version>` (see `docs/rules/release.md`).
+_extends:
+  from: /.github/release-drafter/common.yml
+  strategy:
+    categories: append
+
+name-template: "CLI v$RESOLVED_VERSION"
+tag-template: "cli-v$RESOLVED_VERSION"
+# Only the releases whose tag starts with this prefix belong to this package.
+tag-prefix: "cli-v"
+latest: false
+
+categories:
+  - type: pre-include
+    when:
+      paths:
+        - "packages/cli/**"
+        - "packages/core/**"

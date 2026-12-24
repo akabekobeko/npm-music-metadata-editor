@@ -1,0 +1,32 @@
+name: Release Drafter
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  draft:
+    name: Draft ${{ matrix.package }} release
+    runs-on: ubuntu-latest
+    permissions:
+      # Create / update the draft releases.
+      contents: write
+      # Read the merged pull requests (title, labels, changed files).
+      pull-requests: read
+    strategy:
+      fail-fast: false
+      matrix:
+        # One draft release per package. Each config filters the pull requests
+        # by path and owns its tag prefix (`v` / `cli-v` / `gui-v`).
+        package: [core, cli, gui]
+    concurrency:
+      group: release-drafter-${{ matrix.package }}
+      cancel-in-progress: false
+    steps:
+      - uses: release-drafter/release-drafter@v8
+        with:
+          config-name: release-drafter/${{ matrix.package }}.yml
