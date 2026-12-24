@@ -1,5 +1,6 @@
 import { Buffer } from "node:buffer";
 import { clearChapByteOffsets } from "../../../extras/id3v2Extras/clearChapByteOffsets.js";
+import { convertChapSubFrames } from "../../../extras/id3v2Extras/convertChapSubFrames.js";
 import { matchesId3v2Chapters } from "../../../extras/id3v2Extras/matchesId3v2Chapters.js";
 import {
   EXTRA_FRAME_IDS,
@@ -57,11 +58,7 @@ export const buildId3Chunk = ({
   // them back on every save, and a rewrite would flatten a nested `CTOC`.
   const chapters =
     requestedChapters === undefined ||
-    matchesId3v2Chapters({
-      tag: existingTag,
-      chapters: requestedChapters,
-      majorVersion: writerVersion,
-    })
+    matchesId3v2Chapters({ tag: existingTag, chapters: requestedChapters })
       ? undefined
       : requestedChapters;
   const hasTagFields = Object.values(tag).some((value) => hasTagValue(value));
@@ -80,7 +77,11 @@ export const buildId3Chunk = ({
             (frame) => !known.has(frame.id) && frame.id !== "COMM" && !overridden.has(frame.id),
           )
           // The chunk may move within the file, so byte offsets would go stale.
-          .map(clearChapByteOffsets);
+          .map(clearChapByteOffsets)
+          // A no-op while the tag keeps its version, which it does here.
+          .map((frame) =>
+            convertChapSubFrames({ frame, from: existingTag.majorVersion, to: writerVersion }),
+          );
 
   const extraFrames = synthesizeExtraFrames({
     pictures,

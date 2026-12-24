@@ -9,8 +9,6 @@ type Args = {
   readonly tag: Id3v2Tag | undefined;
   /** Chapters handed to the writer. */
   readonly chapters: readonly ChapterInfo[];
-  /** ID3v2 major version the tag is about to be written as. */
-  readonly majorVersion: 3 | 4;
 };
 
 /**
@@ -23,7 +21,7 @@ type Args = {
  * contents written by another tool would be lost, along with any `CHAP`
  * sub-frame the reader does not surface. When this returns `true` the writer
  * keeps every `CHAP` and `CTOC` frame, changing only the byte offsets of a
- * `CHAP` (see `clearChapByteOffsets`).
+ * `CHAP` (see `clearChapByteOffsets`) and the headers of the sub-frames.
  *
  * The comparison is the one a round trip can pass: leaf chapters in the order
  * given (the writer does not sort them), by `id`, start and end (fractional
@@ -31,22 +29,13 @@ type Args = {
  * missing title or url equals an empty one. The count limit of the writer
  * takes no part: a tag that reads as more than 255 chapters is kept whole.
  *
- * The sub-frames of a kept frame are written back byte for byte, and those
- * embedded in a `CHAP` / `CTOC` are laid out differently in v2.3 and v2.4. A tag that
- * holds such frames and is written as another version therefore never
- * matches; its chapters are rebuilt for the target version.
+ * The version the tag is written as takes no part either: the writer
+ * re-encodes the sub-frames of a kept frame when it differs from the version
+ * of the tag (see `convertChapSubFrames`).
  *
  * @returns `true` when writing `chapters` would not change what the tag reads as.
  */
-export const matchesId3v2Chapters = ({ tag, chapters, majorVersion }: Args): boolean => {
-  if (
-    tag !== undefined &&
-    tag.majorVersion !== majorVersion &&
-    tag.frames.some((frame) => frame.id === "CHAP" || frame.id === "CTOC")
-  ) {
-    return false;
-  }
-
+export const matchesId3v2Chapters = ({ tag, chapters }: Args): boolean => {
   const existing = tag === undefined ? [] : readId3v2Extras(tag).chapters;
   const requested = flattenChapters(chapters);
   return (
