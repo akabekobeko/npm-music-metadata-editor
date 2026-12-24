@@ -1,6 +1,6 @@
 # リリース運用
 
-GitHub Releases の release notes は [Release Drafter](https://github.com/release-drafter/release-drafter) で自動生成する。`npm publish` は手動で実行する。
+GitHub Releases の release notes は [Release Drafter](https://github.com/release-drafter/release-drafter) で自動生成する。npm への publish は手動で実行する。
 
 ## タグ
 
@@ -30,7 +30,14 @@ monorepo のため、**パッケージごとに prefix の異なるタグ** を�
 1. GitHub の Releases でリリースするパッケージの draft を開き、内容とタグ / Release 名を確認して publish する。
 2. [`release-version-bump.yml`](../../.github/workflows/release-version-bump.yml) がタグからパッケージとバージョンを判定し、`packages/<package>/package.json` の `version` を更新する PR (`chore(<package>): bump version to <version>`) を作成する。すでに同じバージョンなら何もしない。
 3. その PR を merge する。`GITHUB_TOKEN` で作成された PR では他の workflow (Test など) が起動しない点に注意する。
-4. 最新の `main` から `npm publish` を手動で実行する (core / cli)。gui はビルド成果物を Release へ手動でアップロードする。
+4. 最新の `main` から npm へ手動で publish する (core / cli)。cli は core を `workspace:^` で参照しており、**`npm publish` ではこの指定が semver に書き換わらない** ため、必ず pnpm 経由で実行する。cli が参照する core のバージョンが npm に存在するよう、両方をリリースする場合は core を先に publish する。
+
+   ```sh
+   pnpm --filter @akabeko/music-metadata-editor publish --access public
+   pnpm --filter @akabeko/music-metadata-editor-cli publish --access public
+   ```
+
+5. gui はビルド成果物を Release へ手動でアップロードする。
 
 ## 前提となるリポジトリ設定
 
