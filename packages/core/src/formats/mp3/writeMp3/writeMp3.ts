@@ -1,5 +1,6 @@
 import { Buffer } from "node:buffer";
 import { clearChapByteOffsets } from "../../../extras/id3v2Extras/clearChapByteOffsets.js";
+import { convertChapSubFrames } from "../../../extras/id3v2Extras/convertChapSubFrames.js";
 import { matchesId3v2Chapters } from "../../../extras/id3v2Extras/matchesId3v2Chapters.js";
 import {
   EXTRA_FRAME_IDS,
@@ -29,6 +30,8 @@ import type { Mp3WriteOptions } from "./types.js";
  *    the existing tag so frames the writer doesn't synthesize itself still
  *    round-trip. Chapters equal to what the tag already reads as count as
  *    not supplied, so the existing `CHAP` / `CTOC` frames are preserved too.
+ *    When the tag is written as another version, the sub-frames of a
+ *    preserved `CHAP` / `CTOC` are re-encoded for it.
  * 3. When the source carried an APE Tag, refresh it from `tag` (keeping
  *    custom items intact) so the same fields land on every flavour. When it
  *    did not, no APE Tag is emitted.
@@ -51,7 +54,7 @@ export const writeMp3 = async (input: Uint8Array, options: WriteOptions): Promis
   // them back on every save, and a rewrite would flatten a nested `CTOC`.
   const chapters =
     options.chapters === undefined ||
-    matchesId3v2Chapters({ tag: existing, chapters: options.chapters, majorVersion })
+    matchesId3v2Chapters({ tag: existing, chapters: options.chapters })
       ? undefined
       : options.chapters;
   const overriddenFrameIds = pickOverriddenExtraFrames({ ...options, chapters });
@@ -66,7 +69,11 @@ export const writeMp3 = async (input: Uint8Array, options: WriteOptions): Promis
               !overriddenFrameIds.has(frame.id),
           )
           // The audio moves with the tag size, so byte offsets would go stale.
-          .map(clearChapByteOffsets);
+          .map(clearChapByteOffsets)
+          // Sub-frame headers differ between v2.3 and v2.4.
+          .map((frame) =>
+            convertChapSubFrames({ frame, from: existing.majorVersion, to: majorVersion }),
+          );
 
   const extraFrames = synthesizeExtraFrames({
     pictures: options.pictures,
