@@ -63,9 +63,13 @@ const ALL_FORMATS: readonly AudioFormat[] = [
  * Register a writer for `format` that records whether it ran.
  *
  * @param format - Format to register.
+ * @param keepsChapters - Optional `keepsChapters` hook of the registration.
  * @returns A probe whose `called` flag flips once the writer is invoked.
  */
-const registerProbeWriter = (format: AudioFormat): { called: boolean } => {
+const registerProbeWriter = (
+  format: AudioFormat,
+  keepsChapters?: () => boolean,
+): { called: boolean } => {
   const probe = { called: false };
   registerFormat({
     format,
@@ -75,6 +79,7 @@ const registerProbeWriter = (format: AudioFormat): { called: boolean } => {
       probe.called = true;
       return input;
     },
+    ...(keepsChapters === undefined ? {} : { keepsChapters }),
   });
   return probe;
 };
@@ -126,4 +131,39 @@ it("passes valid, empty and omitted chapters through to the writer", async () =>
     format: "mp3",
   });
   expect(probe.called).toBe(true);
+});
+
+it("lets invalid chapters through when the format keeps them as they are", async () => {
+  const probe = registerProbeWriter("mp3", () => true);
+  await writeMetadata(new Uint8Array(4), {
+    tag: {},
+    chapters: [{ id: "ch1", startMs: 3000, endMs: 2000 }],
+    format: "mp3",
+  });
+  expect(probe.called).toBe(true);
+});
+
+it("rejects invalid chapters the format would rewrite", async () => {
+  const probe = registerProbeWriter("mp3", () => false);
+  const error = await writeMetadata(new Uint8Array(4), {
+    tag: {},
+    chapters: [{ id: "ch1", startMs: 3000, endMs: 2000 }],
+    format: "mp3",
+  }).catch((e: unknown) => e);
+  expect(isMmeError(error) && error.code).toBe("invalid-tag");
+  expect(probe.called).toBe(false);
+});
+
+it("does not ask the format about chapters that pass validation", async () => {
+  let asked = false;
+  registerProbeWriter("mp3", () => {
+    asked = true;
+    return false;
+  });
+  await writeMetadata(new Uint8Array(4), {
+    tag: {},
+    chapters: [{ id: "ch1", startMs: 0, endMs: 1000 }],
+    format: "mp3",
+  });
+  expect(asked).toBe(false);
 });
