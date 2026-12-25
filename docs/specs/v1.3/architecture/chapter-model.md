@@ -73,6 +73,13 @@ writer は `options.chapters` を受け取ったとき、フォーマットに�
 - `startMs` / `endMs` が有限で 0 以上
 - `endMs >= startMs`
 
+ただし、渡された chapter がファイルから読める chapter と同じで、writer がそれを書き直さずに残す場合 (ID3v2: MP3 / WAV / AIFF。「[変更のない chapter (ID3v2)](#変更のない-chapter-id3v2)」) は、違反があっても通します。`CHAP` の時刻は 32 bit の符号なし整数なので、終了が開始より前の chapter (`endMs < startMs`) はファイルから読めます。これを弾くと、`loadTrack` の結果を `saveTrack` へ渡す手順では、そのファイルの tag をまったく編集できなくなるためです (issue #149)。
+
+- 検証に失敗したときだけ、フォーマットの登録 (`FormatRegistration.keepsChapters`) に「この chapter を渡されたら既存の chapter を残すか」を問い合わせる。残すなら writer へ進み、残さないなら検証の `MmeError` を投げる
+- 問い合わせの判定は writer が使うものと同じ (`matchesId3v2Chapters`)。通った chapter の値は書かれず、既存の `CHAP` / `CTOC` が残る
+- chapter を 1 つでも変えると判定から外れ、違反する chapter は従来どおり `invalid-tag` になる。直すには、その chapter の時刻も正しい値にして渡す
+- MP4 と Vorbis Comment は対象外。どちらの reader も `startMs` の昇順に並べ、`endMs` を次の chapter の開始などから決めるため、読み取りの結果が検証に違反することがない
+
 次は検査せず、writer が吸収します。
 
 - 並び順: 非 ID3v2 は `startMs` の昇順に並べ替えて書く。ID3v2 は渡された順に書く

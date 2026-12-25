@@ -1,4 +1,10 @@
-import type { AudioFormat, MetadataReadResult, ReadOptions, WriteOptions } from "../types.js";
+import type {
+  AudioFormat,
+  ChapterInfo,
+  MetadataReadResult,
+  ReadOptions,
+  WriteOptions,
+} from "../types.js";
 
 /**
  * Read implementation for a given format.
@@ -48,6 +54,19 @@ export type FormatRegistration = {
   read?: FormatReader;
   /** Writer implementation, when available. */
   write?: FormatWriter;
+  /**
+   * Tell whether `write` would leave the chapters of `input` as they are when
+   * handed `chapters` — that is, whether they are the ones the file already
+   * reads as. `writeMetadata` asks this before it rejects chapter times that
+   * fail validation, so a file whose own chapters are invalid can still be
+   * saved. Formats that always rewrite the chapters they are handed leave
+   * this unset.
+   *
+   * @param input - Original file bytes.
+   * @param chapters - Chapters handed to the writer.
+   * @returns `true` when the writer keeps the existing chapters untouched.
+   */
+  keepsChapters?: (input: Uint8Array, chapters: readonly ChapterInfo[]) => boolean;
 };
 
 /**

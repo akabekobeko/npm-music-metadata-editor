@@ -1,6 +1,7 @@
 import { registerFormat } from "../registry.js";
 import { detectAiffSignature } from "./detectAiff/detectAiff.js";
 import { readAiff } from "./readAiff/readAiff.js";
+import { keepsAiffChapters } from "./writeAiff/keepsAiffChapters.js";
 import { writeAiff } from "./writeAiff/writeAiff.js";
 
 /**
@@ -17,4 +18,5 @@ export const registerAiffFormat = (): void =>
     detectSignature: detectAiffSignature,
     read: readAiff,
     write: writeAiff,
+    keepsChapters: keepsAiffChapters,
   });

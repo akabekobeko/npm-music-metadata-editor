@@ -1,8 +1,9 @@
 import { readFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { expect, it } from "vitest";
+import { invertChapter } from "../../tests/helpers/invertChapter.js";
 // Importing mme registers all built-in formats as a side effect.
-import { loadTrack, saveTrack } from "../mme.js";
+import { loadTrack, saveTrack, writeMetadata } from "../mme.js";
 
 const fixturePath = (rel: string): string =>
   resolve(import.meta.dirname, "../../tests/fixtures", rel);
@@ -233,3 +234,60 @@ it("loadTrack → saveTrack → loadTrack round-trips chapters (mp4, m4b)", asyn
     expect(reloaded.warnings).toEqual([]);
   }
 });
+
+/**
+ * Build a file whose second chapter (`ch1`) ends before it starts.
+ *
+ * @param rel - Fixture to start from, relative to `tests/fixtures`.
+ * @returns The file bytes: `ch0` 0 - 1000 ms, `ch1` 3000 - 2000 ms.
+ */
+const withInvertedChapter = async (rel: string): Promise<Uint8Array> => {
+  const written = await writeMetadata(fixturePath(rel), {
+    tag: {},
+    chapters: [
+      { id: "ch0", startMs: 0, endMs: 1000, title: "Intro" },
+      { id: "ch1", startMs: 2000, endMs: 3000, title: "Body" },
+    ],
+  });
+  return invertChapter({ bytes: written, id: "ch1", startMs: 2000, endMs: 3000 });
+};
+
+const ID3V2_FIXTURES = [
+  ["mp3", "mp3/v24-with-extras.mp3"],
+  ["wav", "wav/id3.wav"],
+  ["aiff", "aiff/id3.aiff"],
+] as const;
+
+it.each(ID3V2_FIXTURES)(
+  "saves a tag edit to a file whose own chapter ends before it starts (%s, issue #149)",
+  async (_format, rel) => {
+    const source = await withInvertedChapter(rel);
+    const track = await loadTrack(source);
+    expect(track.chapters[1]).toMatchObject({ id: "ch1", startMs: 3000, endMs: 2000 });
+
+    const saved = await saveTrack({ ...track, tag: { ...track.tag, title: "New" } }, { source });
+    if (saved === undefined) {
+      throw new Error("expected saveTrack to return the rebuilt bytes");
+    }
+
+    const reloaded = await loadTrack(saved);
+    expect(reloaded.tag.title).toBe("New");
+    expect(reloaded.chapters).toEqual(track.chapters);
+  },
+);
+
+it.each(ID3V2_FIXTURES)(
+  "still rejects an edited chapter list that keeps the invalid chapter (%s)",
+  async (_format, rel) => {
+    const source = await withInvertedChapter(rel);
+    const track = await loadTrack(source);
+    const chapters = track.chapters.map((chapter) =>
+      chapter.id === "ch0" ? { ...chapter, title: "Renamed" } : chapter,
+    );
+    await expect(saveTrack({ ...track, chapters }, { source })).rejects.toMatchObject({
+      name: "MmeError",
+      code: "invalid-tag",
+      message: expect.stringContaining('chapter "ch1"'),
+    });
+  },
+);

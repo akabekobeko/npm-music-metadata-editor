@@ -1,6 +1,7 @@
 import { registerFormat } from "../registry.js";
 import { detectWavSignature } from "./detectWav.js";
 import { readWav } from "./readWav/readWav.js";
+import { keepsWavChapters } from "./writeWav/keepsWavChapters.js";
 import { writeWav } from "./writeWav/writeWav.js";
 
 /**
@@ -16,4 +17,5 @@ export const registerWavFormat = (): void =>
     detectSignature: detectWavSignature,
     read: readWav,
     write: writeWav,
+    keepsChapters: keepsWavChapters,
   });
